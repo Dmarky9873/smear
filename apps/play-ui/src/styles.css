@@ -1436,12 +1436,17 @@ textarea:disabled {
   z-index: 30;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 160ms ease;
+  visibility: hidden;
+  transition:
+    opacity 160ms ease,
+    visibility 0s linear 160ms;
 }
 
 .mobile-drawer.is-open {
   opacity: 1;
   pointer-events: auto;
+  visibility: visible;
+  transition-delay: 0s;
 }
 
 .mobile-drawer__scrim {
@@ -1835,7 +1840,7 @@ textarea:disabled {
   min-width: 60px;
 }
 
-@media (max-width: 760px), (pointer: coarse) and (max-width: 920px) {
+@media (max-width: 1080px) {
   body.mobile-game-locked {
     height: 100dvh;
     overflow: hidden;
@@ -1845,6 +1850,18 @@ textarea:disabled {
   body.mobile-game-locked #root {
     height: 100dvh;
     overflow: hidden;
+  }
+
+  body.mobile-game-locked .legacy-global-header {
+    display: none;
+  }
+
+  body.mobile-game-locked .public-shell--mobile-game {
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    gap: 0;
   }
 
   .public-shell--mobile-game {
@@ -1888,7 +1905,8 @@ textarea:disabled {
     display: grid;
     grid-template-rows: auto auto auto minmax(0, 1fr) auto;
     gap: 6px;
-    overflow: hidden;
+    overflow-x: hidden;
+    overflow-y: auto;
     padding: max(8px, env(safe-area-inset-top))
       max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom))
       max(8px, env(safe-area-inset-left));
@@ -1900,6 +1918,7 @@ textarea:disabled {
       ),
       var(--page-bg);
     overscroll-behavior: contain;
+    scrollbar-gutter: stable;
   }
 
   .public-shell--mobile-game .game-stage.game-stage--fullscreen {
@@ -1918,6 +1937,10 @@ textarea:disabled {
     padding: 6px 8px;
     border-radius: 8px;
     box-shadow: none;
+  }
+
+  .public-shell--mobile-game .game-toolbar--table {
+    display: none;
   }
 
   .public-shell--mobile-game .game-toolbar .eyebrow {
@@ -2357,6 +2380,10 @@ textarea:disabled {
 
   .experience-grid--setup-open {
     grid-template-columns: minmax(320px, 380px) minmax(0, 1fr);
+  }
+
+  .experience-grid--setup-hidden {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .setup-sidebar {

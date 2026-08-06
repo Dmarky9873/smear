@@ -1,4 +1,61 @@
-import * as PlayingCardDeck from "@letele/playing-cards";
+/// <reference path="../playing-cards.d.ts" />
+
+import {
+  C10,
+  C2,
+  C3,
+  C4,
+  C5,
+  C6,
+  C7,
+  C8,
+  C9,
+  Ca,
+  Cj,
+  Ck,
+  Cq,
+  D10,
+  D2,
+  D3,
+  D4,
+  D5,
+  D6,
+  D7,
+  D8,
+  D9,
+  Da,
+  Dj,
+  Dk,
+  Dq,
+  H10,
+  H2,
+  H3,
+  H4,
+  H5,
+  H6,
+  H7,
+  H8,
+  H9,
+  Ha,
+  Hj,
+  Hk,
+  Hq,
+  J1,
+  J2,
+  S10,
+  S2,
+  S3,
+  S4,
+  S5,
+  S6,
+  S7,
+  S8,
+  S9,
+  Sa,
+  Sj,
+  Sk,
+  Sq,
+} from "@letele/playing-cards";
 import type { ComponentType, SVGProps } from "react";
 
 import type { Card } from "../types";
@@ -51,6 +108,63 @@ type CardSvgComponent = ComponentType<
   }
 >;
 
+const CARD_ASSETS = {
+  C10,
+  C2,
+  C3,
+  C4,
+  C5,
+  C6,
+  C7,
+  C8,
+  C9,
+  Ca,
+  Cj,
+  Ck,
+  Cq,
+  D10,
+  D2,
+  D3,
+  D4,
+  D5,
+  D6,
+  D7,
+  D8,
+  D9,
+  Da,
+  Dj,
+  Dk,
+  Dq,
+  H10,
+  H2,
+  H3,
+  H4,
+  H5,
+  H6,
+  H7,
+  H8,
+  H9,
+  Ha,
+  Hj,
+  Hk,
+  Hq,
+  J1,
+  J2,
+  S10,
+  S2,
+  S3,
+  S4,
+  S5,
+  S6,
+  S7,
+  S8,
+  S9,
+  Sa,
+  Sj,
+  Sk,
+  Sq,
+} satisfies Record<string, CardSvgComponent>;
+
 function getCardAssetKey(card: Card): string {
   if (card.is_joker) {
     return card.code;
@@ -69,11 +183,8 @@ function getCardAssetKey(card: Card): string {
 }
 
 function getCardSvg(card: Card): CardSvgComponent | null {
-  const assetKey = getCardAssetKey(card);
-  return (
-    (PlayingCardDeck as Record<string, CardSvgComponent | undefined>)[assetKey] ??
-    null
-  );
+  const assetKey = getCardAssetKey(card) as keyof typeof CARD_ASSETS;
+  return CARD_ASSETS[assetKey] ?? null;
 }
 
 export function PlayingCard({
@@ -89,6 +200,7 @@ export function PlayingCard({
     isTrump ? "playing-card--trump" : "",
     compact ? "playing-card--compact" : "",
     onClick ? "playing-card--clickable" : "",
+    disabled ? "playing-card--disabled" : "",
     className,
   ]
     .filter(Boolean)
@@ -102,7 +214,7 @@ export function PlayingCard({
       {CardSvg ? (
         <CardSvg
           className="playing-card__svg"
-          title={accessibleTitle}
+          focusable="false"
           style={{ width: "100%", height: "100%" }}
         />
       ) : (
@@ -121,6 +233,11 @@ export function PlayingCard({
         onClick={onClick}
         disabled={disabled}
         aria-label={accessibleTitle}
+        aria-disabled={disabled}
+        data-card-code={card.code}
+        data-card-state={disabled ? "disabled" : "enabled"}
+        data-disabled={disabled}
+        data-trump={isTrump}
         title={accessibleTitle}
       >
         {content}
@@ -129,7 +246,16 @@ export function PlayingCard({
   }
 
   return (
-    <div className={combinedClassName} aria-label={accessibleTitle} title={accessibleTitle}>
+    <div
+      className={combinedClassName}
+      role="img"
+      aria-label={accessibleTitle}
+      data-card-code={card.code}
+      data-card-state={disabled ? "disabled" : "static"}
+      data-disabled={disabled}
+      data-trump={isTrump}
+      title={accessibleTitle}
+    >
       {content}
     </div>
   );

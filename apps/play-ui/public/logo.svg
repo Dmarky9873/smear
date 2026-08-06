@@ -1,14 +1,60 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-labelledby="title">
-  <title id="title">Smear logo</title>
-  <circle cx="512" cy="512" r="418" fill="#fffdf8" stroke="#2f6658" stroke-width="56" />
-  <text
-    x="512"
-    y="700"
-    fill="#214b42"
-    font-family="Avenir Next, Avenir, Helvetica Neue, Arial, sans-serif"
-    font-size="640"
-    font-weight="800"
-    letter-spacing="0"
-    text-anchor="middle"
-  >S</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-labelledby="title description">
+  <title id="title">Smear table badge</title>
+  <desc id="description">A cream S on a round green card table, surrounded by four colorful suit symbols.</desc>
+
+  <circle cx="512" cy="512" r="492" fill="#FFF7E6" />
+  <circle cx="512" cy="512" r="466" fill="#18332C" />
+  <circle cx="512" cy="512" r="434" fill="#F6C84C" />
+  <circle cx="512" cy="512" r="402" fill="#115441" />
+  <circle cx="512" cy="512" r="365" fill="#1F7A5C" stroke="#BFE4D1" stroke-width="8" />
+
+  <g aria-hidden="true">
+    <path
+      d="M681 331 C640 274 578 247 505 247 C407 247 337 296 337 373 C337 451 405 481 505 504 C613 530 682 565 682 655 C682 743 602 786 500 786 C413 786 344 754 302 697"
+      fill="none"
+      stroke="#0D4434"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      stroke-width="126"
+    />
+    <path
+      d="M681 331 C640 274 578 247 505 247 C407 247 337 296 337 373 C337 451 405 481 505 504 C613 530 682 565 682 655 C682 743 602 786 500 786 C413 786 344 754 302 697"
+      fill="none"
+      stroke="#FFFCF5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      stroke-width="94"
+    />
+
+    <path
+      d="M238 288 C193 253 180 217 204 193 C227 170 258 187 269 215 C281 187 312 170 335 193 C359 217 345 253 300 288 L269 314 Z"
+      fill="#F47C6C"
+      stroke="#18332C"
+      stroke-linejoin="round"
+      stroke-width="12"
+    />
+
+    <path
+      d="M755 177 L821 244 L755 311 L689 244 Z"
+      fill="#F6C84C"
+      stroke="#18332C"
+      stroke-linejoin="round"
+      stroke-width="12"
+    />
+
+    <g fill="#78BCE8" stroke="#18332C" stroke-width="12">
+      <circle cx="226" cy="729" r="44" />
+      <circle cx="293" cy="729" r="44" />
+      <circle cx="260" cy="674" r="44" />
+      <path d="M260 718 L260 813 M217 813 H303" fill="none" stroke-linecap="round" />
+    </g>
+
+    <path
+      d="M758 660 C744 698 683 738 683 778 C683 813 714 830 743 812 C736 837 723 855 703 869 H813 C793 855 780 837 773 812 C802 830 833 813 833 778 C833 738 772 698 758 660 Z"
+      fill="#B19ADE"
+      stroke="#18332C"
+      stroke-linejoin="round"
+      stroke-width="12"
+    />
+  </g>
 </svg>

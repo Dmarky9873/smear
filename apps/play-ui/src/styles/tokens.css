@@ -1,0 +1,33 @@
+:root {
+  --paper: #fff7e6;
+  --paper-deep: #f7e8c8;
+  --cream: #fffcf5;
+  --cream-strong: #fff8e8;
+  --ink: #18332c;
+  --ink-soft: #52665f;
+  --ink-faint: #71827c;
+  --felt: #1f7a5c;
+  --felt-deep: #115441;
+  --felt-dark: #0c4033;
+  --mint: #bfe4d1;
+  --sunflower: #f6c84c;
+  --coral: #f47c6c;
+  --sky: #78bce8;
+  --violet: #b19ade;
+  --berry: #b83b46;
+  --white: #ffffff;
+  --line: rgba(24, 51, 44, 0.16);
+  --line-strong: rgba(24, 51, 44, 0.3);
+  --shadow-xs: 0 2px 0 rgba(24, 51, 44, 0.08);
+  --shadow-sm: 0 6px 18px rgba(57, 46, 25, 0.1);
+  --shadow-md: 0 18px 42px rgba(57, 46, 25, 0.14);
+  --shadow-card: 0 10px 18px rgba(7, 38, 30, 0.2);
+  --radius-sm: 12px;
+  --radius-md: 18px;
+  --radius-lg: 26px;
+  --radius-pill: 999px;
+  --font-display: "Fredoka", "Arial Rounded MT Bold", system-ui, sans-serif;
+  --font-body: "Nunito Sans", "Avenir Next", system-ui, sans-serif;
+  --ease-bounce: cubic-bezier(0.2, 0.8, 0.2, 1.1);
+  --ease-soft: cubic-bezier(0.22, 1, 0.36, 1);
+}

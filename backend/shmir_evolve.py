@@ -134,11 +134,17 @@ def _play(job):
         random.seed(game.seed)
         runner = _PairedController.create(n, names, teams, bots=bots)
         runner.decision_state = random.Random(f"choices:{game.seed}").getstate()
+        runner.round_trace = []
         result = runner.run_match(100)
     finally:
         random.setstate(saved)
-    won = " / ".join(teams[game.seat]) in result.winner_names
-    return dict(asdict(game), win=int(won), draw=int(result.is_draw), rounds=result.rounds_played)
+    # Only completed public scores enter the replay. No card data or identities.
+    order = runner.session.score_unit_names
+    winner = None if result.is_draw else order.index(result.winner_names[0])
+    return dict(asdict(game), win=int(winner == game.seat), draw=int(result.is_draw),
+                rounds=result.rounds_played, winner=winner,
+                scores=[result.final_scores[name] for name in order],
+                hands=[[hand["scores"][name] for name in order] for hand in runner.round_trace])
 
 
 def _summary(rows, index):

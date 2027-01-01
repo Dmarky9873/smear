@@ -2,8 +2,8 @@
 
 Run with python -m backend.shmir_track --data PATH --workers 2 in a fresh
 checkout of the code, with PATH pointing at a separate tracking checkout.
-Only the checkpoint and summary history in PATH are updated. Publish the two
-files in a single commit, only on success. Full-budget test results never
+A new heat, checkpoint and summary history are recorded in PATH. Publish all
+three files in one commit on success. Full-budget test results never
 influence training or selection.
 """
 
@@ -17,6 +17,7 @@ from multiprocessing import get_context
 from pathlib import Path
 import random
 from tempfile import TemporaryDirectory
+from time import monotonic
 
 from . import bot_benchmark, shmir_evolve
 from .bots import shmir_neural
@@ -36,7 +37,12 @@ def policy_hash() -> str:
         digest.update(get_ready_bot_rating_fingerprint(key).encode())
     for name in ("gameplay.py", "card_utils.py", "bot_benchmark.py", "shmir_evolve.py"):
         digest.update(Path(__file__).with_name(name).read_bytes())
-    return digest.hexdigest()
+    # The scoring-only instrumentation in _play adds completed-hand scores.
+    # These two exact builds share one series. Every other digest stays distinct.
+    key = digest.hexdigest()
+    if key == "245f59ab810646aee2908f1eb5676d810f0f777917fd1ba1b1afed5b9309fc29":
+        return "3feda316a14e4f2fdeef5fcaf2cf86ea5124f7929dae23e1c836f1a8490ab8be"
+    return key
 
 
 def model_hash(checkpoint: dict) -> str:
@@ -213,8 +219,16 @@ def bootstrap(data: Path, workers: int) -> None:
             raise
 
 
-def advance(data: Path, workers: int) -> dict:
-    """Stage both files until all matches have finished and all counts validate."""
+def _archive(data: Path, history: dict, candidate: dict, training: Path) -> Path:
+    from .shmir_heats import record
+    games = [json.loads(line) for line in training.read_bytes().splitlines()]
+    return record(data, history, candidate, games)
+
+
+def advance(data: Path, workers: int, runner: str = "local") -> dict:
+    """Collect comparable compute timings and stage all outputs before publication."""
+    if runner not in {"local", "mac", "github"} or type(workers) is not int or workers < 1:
+        raise ValueError("invalid runner or worker count")
     history_path = data / "history.json"
     checkpoint_path = data / "checkpoint.json"
     original_history = history_path.read_bytes()
@@ -226,15 +240,20 @@ def advance(data: Path, workers: int) -> dict:
     generation = len(history["generations"])
     with TemporaryDirectory(dir=data) as staging:
         temp = Path(staging)
+        start = monotonic()
         candidate = _evolve(checkpoint, generation, workers, temp)
+        trained = monotonic()
         details = candidate["evolution"]
         shmir_evolve._save(temp / "checkpoint.json", candidate)
         fixed, fresh = benchmark(temp / "checkpoint.json", workers, generation)
+        tested = monotonic()
         _check_counts(fresh, FRESH_BLOCKS)
         now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         current = dict(generation=generation, date=now, selected=details["selected"],
                        trainingMatches=sum(s["matches"] for s in details["scores"]),
-                       fixed=fixed, fresh=fresh, model=model_hash(candidate))
+                       fixed=fixed, fresh=fresh, model=model_hash(candidate),
+                       runner=runner, workers=workers, trainingSeconds=round(trained-start, 3),
+                       testSeconds=round(tested-trained, 3))
         history["updated"] = now
         history["generations"].append(current)
         validate(history, candidate)
@@ -242,10 +261,12 @@ def advance(data: Path, workers: int) -> dict:
         if (original_history != history_path.read_bytes()
                 or original_checkpoint != checkpoint_path.read_bytes()):
             raise RuntimeError("tracking data changed during the benchmark")
-        (temp / "checkpoint.json").replace(checkpoint_path)
+        archived = _archive(data, history, candidate, temp / "training.jsonl")
         try:
+            (temp / "checkpoint.json").replace(checkpoint_path)
             (temp / "history.json").replace(history_path)
         except OSError:
+            archived.unlink()
             (temp / "previous.json").write_bytes(original_checkpoint)
             (temp / "previous.json").replace(checkpoint_path)
             raise

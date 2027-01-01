@@ -1,6 +1,6 @@
 # Shmir evolution
 
-This branch keeps the experimental policy and simulator separate from the live game. The default branch schedules GitHub Actions with a pinned revision. The [history branch](https://github.com/Dmarky9873/smear/tree/shmir-history) contains only synthetic results and model checkpoints. The [workflow](https://github.com/Dmarky9873/smear/actions/workflows/shmir-evolution.yml) updates both files in one push. Nothing here promotes a winner to live tables.
+This branch keeps the experimental policy and simulator separate from the live game. The default branch schedules GitHub Actions with a pinned revision. The [history branch](https://github.com/Dmarky9873/smear/tree/shmir-history) contains only synthetic results and model checkpoints. The [workflow](https://github.com/Dmarky9873/smear/actions/workflows/shmir-evolution.yml) publishes each completed generation in one push. Nothing here promotes a winner to live tables.
 
 ## What changes
 
@@ -14,11 +14,13 @@ A change of a single win is 2.08 percentage points on the fixed benchmark and 4.
 
 ## Operating the experiment
 
-The workflow is scheduled daily at 06:17 UTC. A manual run advances an additional generation. Review the Actions log if no update appears for more than a day. A failed job leaves the branch unchanged unless publication already succeeded. Compare the latest generation and commit before rerunning a failed job. Never force push the data. An older model can be recovered from the Git history of checkpoint.json. Disabling the workflow stops additional jobs. Existing files remain available. GitHub can suspend a public repository's schedule after 60 days without activity.
+GitHub checks every five minutes at minutes 2, 7, 12 and so on. Delayed and skipped jobs are possible. A manual run or an edit to the workflow also requests one generation. The Mac takes over on demand and runs continuously while awake. Both runners use the same pinned code, four workers, an expiring 35-minute lease on the results branch and fast-forward Git pushes. GitHub skips if the Mac owns a generation. Starting the Mac during a cloud run waits until that run finishes. An interruption can discard an unfinished generation. The last committed network remains available. Never publish from an outdated clone.
 
-The job uses a standard GitHub Linux runner, with a 45-minute timeout, no billable AI services, no custom cache and no uploaded artifacts. Standard public runner pricing and account settings may change. Keep the simulator, environment and schedule fixed between comparable tests. The history includes a policy checksum. If the rules, code or frozen models change, start a separate series.
+Each completed relay generation commits a checkpoint, a summary with training and testing seconds and a compressed game record under heats. The historical seven generations predate the relay. They are excluded from speed comparisons. Completed-hand scores are logged only after the deal. They are not exposed to players. A failed validation stops publication. Review the Actions log if no update appears for more than a day. A failed job leaves the branch unchanged unless publication already succeeded. Compare the latest generation and commit before rerunning a failed job. Never force push the data. An older model can be recovered from the Git history of checkpoint.json. Disabling the workflow stops additional jobs. Existing files remain available. GitHub can suspend a public repository's schedule after 60 days without activity.
 
-To run a single experiment locally on a copy, use Python 3.13 from this branch. The command uses CPU and updates the two files in the provided directory.
+The job uses a standard GitHub Linux runner, with a 30-minute timeout, no billable AI services, no custom cache and no uploaded artifacts. Standard public runner pricing and account settings may change. Keep the simulator, environment and schedule fixed between comparable tests. The history includes a policy checksum. If the rules, code or frozen models change, start a separate series.
+
+To run a single experiment locally on a copy, use Python 3.13 from this branch. The command uses CPU and updates the files in the provided directory.
 
 ```sh
 git clone --single-branch --branch shmir-history https://github.com/Dmarky9873/smear.git ../shmir-results

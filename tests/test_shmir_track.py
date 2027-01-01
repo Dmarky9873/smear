@@ -29,6 +29,7 @@ class TrackerTests(unittest.TestCase):
         self.checkpoint.write_text(json.dumps(self.parent))
         self.log.write_text(json.dumps(self.history))
         self.enterContext(patch.object(track, "policy_hash", return_value="test-policy"))
+        self.archive = self.enterContext(patch.object(track, "_archive"))
 
     @patch.object(track, "benchmark")
     def test_initial_batch_plays_each_distinct_network_only_once(self, benchmark):
@@ -123,9 +124,15 @@ class TrackerTests(unittest.TestCase):
     def test_tie_preserves_parent_and_still_runs_both_panels(self, benchmark, evaluate, context):
         evaluate.return_value = [dict(matches=42, fitness=0.25)] * 5
         benchmark.return_value = self.fixed, self.fresh
-        record = track.advance(self.data, 2)
+        with patch.object(track, "monotonic", side_effect=(900.0, 976.1, 1030.2)):
+            record = track.advance(self.data, 2, runner="mac")
+        self.assertEqual(record["runner"], "mac")
+        self.assertEqual(record["workers"], 2)
+        self.assertEqual(record["trainingSeconds"], 76.1)
+        self.assertEqual(record["testSeconds"], 54.1)
         self.assertEqual(evaluate.call_args.args[5:], (56000100, 6, 8, False))
         self.assertEqual(benchmark.call_args.args[1:], (2, 1))
+        self.archive.assert_called_once()
         self.assertEqual(record["selected"], 0)
         self.assertEqual(record["trainingMatches"], 210)
         self.assertEqual(record["fresh"], self.fresh)
@@ -144,6 +151,7 @@ class TrackerTests(unittest.TestCase):
                 track.advance(self.data, 2)
             self.assertEqual(json.loads(self.log.read_text()), self.history)
             self.assertEqual(json.loads(self.checkpoint.read_text()), self.parent)
+        self.archive.assert_not_called()
         current = track.advance(self.data, 2)
         self.assertEqual(current["selected"], 4)
         self.assertNotEqual(current["model"], self.history["generations"][0]["model"])

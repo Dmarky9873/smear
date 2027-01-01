@@ -47,6 +47,10 @@ class EvolutionTests(unittest.TestCase):
             result = _play(job)
             self.assertEqual(result, _play(job))
             self.assertGreaterEqual(result["rounds"], 1)
+            self.assertEqual(result["rounds"], len(result["hands"]))
+            self.assertEqual(result["scores"], result["hands"][-1])
+            self.assertEqual(result["win"], int(result["winner"] == result["seat"]))
+            self.assertEqual(result["winner"] is None, bool(result["draw"]))
         self.assertEqual(before, random.getstate())
 
     def test_fitness_weights_each_layout_equally_and_counts_draws(self):

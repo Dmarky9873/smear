@@ -9,11 +9,39 @@ import unittest
 from unittest.mock import patch
 
 from backend.bots.shmir_neural import FORMAT, MODEL_PATH, parse_weights
-from backend.shmir_evolve import Game, _play, _summary, initial, main, population, schedule
+from backend.shmir_evolve import Game, _play, _summary, initial, main, population, schedule, select
 from backend.train_shmir_bidnet import main as train_bids
 
 
 class EvolutionTests(unittest.TestCase):
+    def test_solo_focus_uses_all_rotations_and_preserves_team_schedule(self):
+        args = (40713000, 6, ("founder", "incumbent", "v2"), 5)
+        regular = list(schedule(*args))
+        focused = list(schedule(*args, focus=True))
+        self.assertEqual([g for g in regular if g.layout], [g for g in focused if g.layout])
+        for i in range(5):
+            solo = [g for g in focused if g.genome == i and not g.layout]
+            self.assertEqual(len(solo), 18)
+            self.assertEqual({g.rival for g in solo}, {"v2"})
+            self.assertEqual({(g.seed, g.seat) for g in solo},
+                             {(args[0]+3*j, k) for j in range(6) for k in range(3)})
+        parent = initial(random.Random(1), MODEL_PATH)
+        base = list(population(parent, 2, .1, random.Random(3)))
+        focused = list(population(parent, 2, .1, random.Random(3), focus=True))
+        self.assertEqual(base[:3], focused[:3])
+        self.assertNotEqual(base[3:], focused[3:])
+
+    def test_solo_requires_more_wins_with_a_two_win_doubles_limit(self):
+        def summary(solo, team):
+            return dict(wins=solo + team, by_layout=[solo/18, 0, 0])
+        parent = summary(6, 14)
+        tied = summary(6, 22)
+        unsafe = summary(10, 11)
+        self.assertEqual(select([parent, tied, unsafe], focus=True), 0)
+        self.assertEqual(select([parent, tied, unsafe, summary(7, 12)], focus=True), 3)
+        self.assertEqual(select([parent, summary(7, 12), summary(7, 13)], focus=True), 2)
+        self.assertEqual(select([parent, summary(7, 17), summary(8, 12)], focus=True), 2)
+
     def test_every_network_gets_identical_rotations_and_opponents(self):
         rows = list(schedule(809200, 6, ("founder", "incumbent", "v2"), 5))
         self.assertEqual(len(rows), 210)

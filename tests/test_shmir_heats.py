@@ -14,9 +14,9 @@ from backend import shmir_evolve as evolve, shmir_heats as heats, shmir_track as
 from backend.bots import shmir_neural as neural
 
 
-def fixtures(seed, selected=0):
+def fixtures(seed, selected=0, *, focus=False):
     games = []
-    for job in evolve.schedule(seed, 6, ("founder", "incumbent", "v2"), 5):
+    for job in evolve.schedule(seed, 6, ("founder", "incumbent", "v2"), 5, focus=focus):
         size = len(set(evolve.LAYOUTS[job.layout]))
         winner = job.seat if job.genome == selected else (job.seat + 1) % size
         hands = [[value if i == winner else 0 for i in range(size)] for value in (6, 12, 18, 21)]
@@ -96,6 +96,18 @@ class HeatTests(unittest.TestCase):
             self.record()
         self.assertFalse((self.data / "heats").exists())
 
+    def test_solo_archive_reproduces_wide_mutations_and_new_opponents(self):
+        seed = 56000700
+        self.games = fixtures(seed, 3, focus=True)
+        weights = list(evolve.population(self.parent, 2, .1, random.Random(seed), focus=True))[3]
+        self.checkpoint = checkpoint(7, weights, .1, self.games, 3, seed)
+        self.history["generations"][1].update(screen=3, model=track.model_hash(self.checkpoint))
+        self.record()
+        saved = json.loads(gzip.decompress((self.data / "heats/0/7.json.gz").read_bytes()))
+        self.assertEqual(saved["selected"], 3)
+        self.assertEqual(saved["wideSigma"], .25)
+        self.assertEqual(saved["screen"], 3)
+
     def test_different_parent_or_champion_cannot_publish(self):
         bad = deepcopy(self.founder)
         bad["network"][0][0] += 0.01
@@ -113,7 +125,8 @@ class HeatTests(unittest.TestCase):
     @patch.object(heats, "get_context")
     @patch.object(evolve, "evaluate")
     def test_historical_replay_preserves_mutation_stream_and_skips_existing(self, evaluate, context, _):
-        def fake(mapper, output, tag, genomes, rivals, seed, blocks, samples, scratch, *, floor_guard):
+        def fake(mapper, output, tag, genomes, rivals, seed, blocks, samples, scratch, *, floor_guard, focus):
+            self.assertFalse(focus)
             self.assertEqual(floor_guard, seed == 56000700)
             self.assertEqual(tuple(rivals), ("founder", "incumbent", "v2"))
             self.assertEqual((blocks, samples, scratch), (6, 8, False))

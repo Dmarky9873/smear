@@ -28,6 +28,11 @@ from .bots.shmir_v3 import ShmirV3Player
 from .shmir_train import LAYOUTS
 
 
+# Training protocol 3. Keep the small mirrored pair for local refinements.
+EXPLORATION_SIGMA = 0.25
+MAX_TEAM_LOSS = 2
+
+
 def initial(rng: random.Random, path: Path | None) -> Weights:
     if path is not None:
         return parse_weights(json.loads(path.read_text(encoding="utf-8")))
@@ -38,11 +43,12 @@ def initial(rng: random.Random, path: Path | None) -> Weights:
     ) for _ in range(8))
 
 
-def population(parent: Weights, pairs: int, sigma: float, rng: random.Random):
+def population(parent: Weights, pairs: int, sigma: float, rng: random.Random, *, focus=False):
     """Elitism and mirrored noise. Preserve positive score slopes and readout."""
     yield parent
-    for _ in range(pairs):
-        noise = [[rng.gauss(0, sigma) for _ in row] for row in parent]
+    for pair in range(pairs):
+        scale = EXPLORATION_SIGMA if focus and pair == 1 else sigma
+        noise = [[rng.gauss(0, scale) for _ in row] for row in parent]
         for sign in (-1, 1):
             yield tuple(tuple(
                 round(max(0 if i in (0, 1, FEATURES + 1) else -4,
@@ -70,6 +76,7 @@ class _Critic:
 
 class _Contestant(ShmirV3Player):
     floor_guard = False
+    focus = False
 
     def __init__(self, name, weights, budget, scratch):
         super().__init__(name)
@@ -98,6 +105,14 @@ class _Contestant(ShmirV3Player):
             if not made:
                 weights[unit] = scores[unit][-bid]
             return weights[pos.us] / sum(weights)
+        if self.focus and pos.three_solo:
+            # Match the full policy's neural weight. The screen omits its
+            # expensive two-auction lookahead and exhaustive endgame search.
+            blend = self.EQUITY_BLEND
+
+            def mixed(points, bidder, bid):
+                return blend * value(points, bidder, bid) + (1 - blend) * pos.value(points, bidder, bid)
+            return mixed
         return value
 
 
@@ -110,17 +125,19 @@ class Game:
     genome: int
 
 
-def schedule(first_seed, blocks, rivals, genomes):
+def schedule(first_seed, blocks, rivals, genomes, *, focus=False):
     for block in range(blocks):
         for layout, units in enumerate(LAYOUTS):
-            rival = rivals[(block + layout) % len(rivals)]
+            rival = "v2" if focus and layout == 0 else rivals[(block + layout) % len(rivals)]
             for seat in range(len(set(units))):
                 for genome in range(genomes):
                     yield Game(first_seed + 3 * block + layout, layout, seat, rival, genome)
 
 
-def _play(job, *, floor_guard=False):
+def _play(job, *, floor_guard=False, focus=False):
     game, weights, rival_weights, budget, scratch = job
+    if focus and game.layout == 0:
+        budget *= 2
     units = LAYOUTS[game.layout]
     n = len(units)
     names = [f"Seat {i}" for i in range(n)]
@@ -138,6 +155,7 @@ def _play(job, *, floor_guard=False):
             bot = _Contestant(name, rival_weights, budget, scratch)
         if isinstance(bot, _Contestant):
             bot.floor_guard = floor_guard
+            bot.focus = focus
         bots[name] = bot
     saved = random.getstate()
     try:
@@ -168,10 +186,26 @@ def _summary(rows, index):
                 fitness=mean(by_layout))
 
 
-def evaluate(mapper, output, tag, population, rivals, seed, blocks, samples, scratch, *, floor_guard=False):
-    games = list(schedule(seed, blocks, tuple(rivals), len(population)))
+def select(scores, *, focus=False):
+    """In the solo screen, require a positive matched gain and protect doubles."""
+    if not focus:
+        return max(range(len(scores)), key=lambda i: scores[i]["fitness"])
+
+    def counts(i):
+        solo = round(scores[i]["by_layout"][0] * 18)
+        return solo, scores[i]["wins"] - solo
+
+    solo, team = counts(0)
+    candidates = [i for i in range(1, len(scores))
+                  if counts(i)[0] > solo and counts(i)[1] >= team - MAX_TEAM_LOSS]
+    return max(candidates, key=counts, default=0)
+
+
+def evaluate(mapper, output, tag, population, rivals, seed, blocks, samples, scratch, *,
+             floor_guard=False, focus=False):
+    games = list(schedule(seed, blocks, tuple(rivals), len(population), focus=focus))
     jobs = [(g, population[g.genome], rivals[g.rival], samples, scratch) for g in games]
-    records = list(mapper(partial(_play, floor_guard=floor_guard), jobs))
+    records = list(mapper(partial(_play, floor_guard=floor_guard, focus=focus), jobs))
     with (output / f"{tag}.jsonl").open("x") as f:
         for record in records:
             print(json.dumps(record), file=f)

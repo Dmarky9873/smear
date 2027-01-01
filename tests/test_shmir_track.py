@@ -151,6 +151,11 @@ class TrackerTests(unittest.TestCase):
                 track.validate(dict(original, generations=[
                     dict(original["generations"][0], screen=2)]), self.parent)
             modern = dict(original, policy=track.GUARDED_SCREEN)
+        with patch.object(track, "policy_hash", return_value=track.SOLO_SCREEN):
+            track.validate(modern, self.parent)
+            with self.assertRaises(ValueError):
+                track.validate(dict(modern, generations=[
+                    dict(modern["generations"][0], screen=3)]), self.parent)
         with patch.object(track, "policy_hash", return_value=track.ORIGINAL_SCREEN):
             with self.assertRaises(ValueError):
                 track.validate(modern, self.parent)
@@ -176,11 +181,12 @@ class TrackerTests(unittest.TestCase):
     @patch.object(track.shmir_evolve, "evaluate")
     @patch.object(track, "benchmark")
     def test_tie_preserves_parent_and_still_runs_both_panels(self, benchmark, evaluate, context):
-        evaluate.return_value = [dict(matches=42, fitness=0.25)] * 5
+        evaluate.return_value = [dict(matches=42, wins=10, by_layout=[1/3, 1/6, 1/6], fitness=0.25)] * 5
         benchmark.return_value = self.fixed, self.fresh
         with patch.object(track, "monotonic", side_effect=(900.0, 976.1, 1030.2)):
             record = track.advance(self.data, 2, runner="mac")
-        self.assertEqual(record["screen"], 2)
+        self.assertEqual(record["screen"], 3)
+        self.assertIs(evaluate.call_args.kwargs["focus"], True)
         self.assertIs(evaluate.call_args.kwargs["floor_guard"], True)
         self.assertEqual(record["runner"], "mac")
         self.assertEqual(record["workers"], 2)
@@ -200,7 +206,7 @@ class TrackerTests(unittest.TestCase):
     @patch.object(track.shmir_evolve, "evaluate")
     @patch.object(track, "benchmark")
     def test_resume_is_deterministic_and_failure_keeps_history(self, benchmark, evaluate, context):
-        evaluate.return_value = [dict(matches=42, fitness=i / 10) for i in range(5)]
+        evaluate.return_value = [dict(matches=42, wins=10+i, by_layout=[i/18, 5/12, 5/12], fitness=i/10) for i in range(5)]
         benchmark.side_effect = [ValueError("timeout"), (self.fixed, None), (self.fixed, self.fresh)]
         for _ in range(2):
             with self.assertRaises(ValueError):

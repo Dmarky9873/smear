@@ -30,7 +30,7 @@ def _path(data, generation):
     return data / "heats" / str(generation // 1000) / f"{generation}.json.gz"
 
 
-def _population(generation, parent, original_rng):
+def _population(generation, parent, original_rng, *, focus=False):
     # The first batch used a continuous mutation stream and decaying noise.
     # Subsequent generations can be restarted independently from their parent.
     if generation <= _INITIAL:
@@ -40,7 +40,7 @@ def _population(generation, parent, original_rng):
     else:
         seed, sigma = track._seed(generation), track.SIGMA
         rng = random.Random(seed)
-    return seed, sigma, list(evolve.population(parent, track.PAIRS, sigma, rng))
+    return seed, sigma, list(evolve.population(parent, track.PAIRS, sigma, rng, focus=focus))
 
 
 def _check_game(row, game):
@@ -70,11 +70,12 @@ def _check_game(row, game):
 def _publish(data, row, population, games, checkpoint):
     generation = row["generation"]
     seed, sigma, genomes = population
-    scheduled = evolve.schedule(seed, track.BLOCKS, _RIVALS, len(genomes))
+    focus = row.get("screen") == 3
+    scheduled = evolve.schedule(seed, track.BLOCKS, _RIVALS, len(genomes), focus=focus)
     for result, game in zip(games, scheduled, strict=True):
         _check_game(result, game)
     scores = [evolve._summary(games, i) for i in range(len(genomes))]
-    selected = max(range(len(scores)), key=lambda i: scores[i]["fitness"])
+    selected = evolve.select(scores, focus=focus)
     if selected != row["selected"] or len(games) != row["trainingMatches"]:
         raise ValueError(f"generation {generation} does not reproduce the recorded selection")
     if checkpoint is not None:
@@ -89,6 +90,8 @@ def _publish(data, row, population, games, checkpoint):
     heat = dict(version=1, screen=row.get("screen", 1), generation=generation, seed=seed, sigma=sigma, selected=selected,
                 competitors=[dict(network=w, **score) for w, score in zip(genomes, scores)],
                 games=games)
+    if focus:
+        heat["wideSigma"] = evolve.EXPLORATION_SIGMA
     content = json.dumps(heat, separators=(",", ":"), allow_nan=False).encode()
     dest = _path(data, generation)
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -109,7 +112,7 @@ def record(data: Path, history: dict, candidate: dict, records: list[dict]) -> P
     parent = json.loads((data / "checkpoint.json").read_bytes())
     if track.model_hash(parent) != previous["model"]:
         raise ValueError("on-disk parent changed during training")
-    population = _population(generation, neural.parse_weights(parent), None)
+    population = _population(generation, neural.parse_weights(parent), None, focus=row.get("screen") == 3)
     return _publish(data, row, population, records, candidate)
 
 
@@ -129,7 +132,7 @@ def backfill(data: Path, workers: int) -> None:
     founder = parent = neural.parse_weights(initial[0])
     for row in rows[1:]:
         generation = row["generation"]
-        population = _population(generation, parent, original_rng)
+        population = _population(generation, parent, original_rng, focus=row.get("screen") == 3)
         seed, _, genomes = population
         selected = genomes[row["selected"]]
         if track.model_hash(dict(format=neural.FORMAT, network=selected)) != row["model"]:
@@ -139,7 +142,8 @@ def backfill(data: Path, workers: int) -> None:
             rivals = dict(zip(_RIVALS, (founder, parent, None)))
             with TemporaryDirectory() as tmp, get_context("spawn").Pool(workers) as pool:
                 evolve.evaluate(pool.imap, Path(tmp), "training", genomes, rivals, seed,
-                                track.BLOCKS, track.SAMPLES, False, floor_guard=row.get("screen") == 2)
+                                track.BLOCKS, track.SAMPLES, False, floor_guard=row.get("screen", 1) >= 2,
+                                focus=row.get("screen") == 3)
                 games = [json.loads(line) for line in (Path(tmp) / "training.jsonl").read_bytes().splitlines()]
             checkpoint = initial[generation] if generation <= _INITIAL else None
             if generation == len(rows) - 1:

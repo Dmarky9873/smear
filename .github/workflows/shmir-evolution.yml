@@ -1,0 +1,51 @@
+name: Shmir evolution
+
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/workflows/shmir-evolution.yml]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: shmir-evolution
+  cancel-in-progress: false
+
+jobs:
+  generation:
+    if: github.repository == 'Dmarky9873/smear' && github.ref == 'refs/heads/main' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      PYTHONHASHSEED: '0'
+    steps:
+      - name: Load the pinned simulator from shmir-lab
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: df74d5bfc755f0f9683a7a9d7a4e837f333f2af3
+          persist-credentials: false
+      - name: Read the previous generation
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: shmir-history
+          path: results
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13.7'
+      - name: Check the experiment
+        run: python -m unittest discover -s tests -p 'test_shmir_track.py'
+      - name: Run a generation and play Shmir V2
+        run: python -m backend.shmir_track --data results --workers 4
+      - name: Publish both files together
+        working-directory: results
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- history.json checkpoint.json
+          git diff --cached --check
+          git commit -m "Advance Shmir and record matches against Shmir V2 (run $GITHUB_RUN_NUMBER)"
+          git push origin HEAD:refs/heads/shmir-history

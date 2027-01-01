@@ -26,6 +26,9 @@ from .bots.registry import get_ready_bot_rating_fingerprint
 FIXED_SEED, FIXED_BLOCKS, FRESH_BLOCKS = 8700000, 16, 8
 PAIRS, SIGMA, BLOCKS, SAMPLES = 2, 0.10, 6, 8
 CANDIDATE, OPPONENT = "shmir-v3", "shmir"
+# Only this screened-policy upgrade preserves the existing full-budget test.
+ORIGINAL_SCREEN = "3feda316a14e4f2fdeef5fcaf2cf86ea5124f7929dae23e1c836f1a8490ab8be"
+GUARDED_SCREEN = "e0093d47724661e7c998cf39699e11c7035a68afe8a3fa122b6a9e410b8748f0"
 
 
 def policy_hash() -> str:
@@ -37,12 +40,7 @@ def policy_hash() -> str:
         digest.update(get_ready_bot_rating_fingerprint(key).encode())
     for name in ("gameplay.py", "card_utils.py", "bot_benchmark.py", "shmir_evolve.py"):
         digest.update(Path(__file__).with_name(name).read_bytes())
-    # The scoring-only instrumentation in _play adds completed-hand scores.
-    # These two exact builds share one series. Every other digest stays distinct.
-    key = digest.hexdigest()
-    if key == "245f59ab810646aee2908f1eb5676d810f0f777917fd1ba1b1afed5b9309fc29":
-        return "3feda316a14e4f2fdeef5fcaf2cf86ea5124f7929dae23e1c836f1a8490ab8be"
-    return key
+    return digest.hexdigest()
 
 
 def model_hash(checkpoint: dict) -> str:
@@ -57,6 +55,7 @@ def model_hash(checkpoint: dict) -> str:
 
 def _counts(rows, first: int, blocks: int) -> dict:
     missing = {(seed, seat) for seed in range(first, first + blocks) for seat in range(3)}
+    wins_by_seed = [0] * blocks
     wins = draws = 0
     for row in rows:
         if row["event"] != "match" or row["opponent"] != OPPONENT:
@@ -67,11 +66,16 @@ def _counts(rows, first: int, blocks: int) -> dict:
         if key not in missing or row["outcome"] not in ("win", "draw", "loss"):
             raise ValueError(f"duplicate, timed out or invalid match {key}")
         missing.remove(key)
+        wins_by_seed[row["seed"] - first] += row["outcome"] == "win"
         wins += row["outcome"] == "win"
         draws += row["outcome"] == "draw"
     if missing:
         raise ValueError(f"missing {len(missing)} matches")
-    return dict(wins=wins, draws=draws, matches=blocks * 3)
+    counts = dict(wins=wins, draws=draws, matches=blocks * 3)
+    # Retain one digit per three-seat rotation. A draw changes its denominator.
+    if not draws:
+        counts["winsBySeed"] = "".join(map(str, wins_by_seed))
+    return counts
 
 
 def fixed_counts(rows) -> dict:
@@ -119,6 +123,11 @@ def _check_counts(counts: dict, blocks: int) -> None:
         type(counts.get(k)) is not int or counts[k] < 0 for k in ("wins", "draws", "matches")
     ) or counts["matches"] != 3 * blocks or counts["wins"] + counts["draws"] > counts["matches"]:
         raise ValueError("invalid Shmir V2 panel counts")
+    if "winsBySeed" in counts:
+        groups = counts["winsBySeed"]
+        if (counts["draws"] or not isinstance(groups, str) or len(groups) != blocks
+                or set(groups) - set("0123") or sum(map(int, groups)) != counts["wins"]):
+            raise ValueError("invalid wins per deal sequence")
 
 
 def _check_date(value: str) -> None:
@@ -128,7 +137,9 @@ def _check_date(value: str) -> None:
 
 def validate(history: dict, checkpoint: dict) -> None:
     """Reject partial histories and mismatched restarts before doing expensive work."""
-    if history.get("version") != 2 or history.get("policy") != policy_hash():
+    current = policy_hash()
+    upgrade = current == GUARDED_SCREEN and history.get("policy") == ORIGINAL_SCREEN
+    if history.get("version") != 2 or (history.get("policy") != current and not upgrade):
         raise ValueError("history schema or policy changed, start a new comparison series")
     _check_date(history["updated"])
     if history.get("opponent") != OPPONENT or history.get("copies") != 2:
@@ -139,7 +150,12 @@ def validate(history: dict, checkpoint: dict) -> None:
     founder = json.loads(shmir_neural.MODEL_PATH.read_text(encoding="utf-8"))
     previous = model_hash(founder)
     per_generation = BLOCKS * (1 + 2 * PAIRS) * sum(len(set(u)) for u in shmir_evolve.LAYOUTS)
+    seen_guard = False
     for i, row in enumerate(rows):
+        guarded = row.get("screen", 1)
+        if guarded not in (1, 2) or (seen_guard and guarded == 1) or (upgrade and guarded != 1):
+            raise ValueError("inconsistent training protocol")
+        seen_guard = guarded == 2
         _check_date(row["date"])
         _check_counts(row["fixed"], FIXED_BLOCKS)
         # The initial six offline generations predate the fresh panel.
@@ -169,7 +185,7 @@ def _evolve(parent: dict, generation: int, workers: int, output: Path) -> dict:
     rivals = {"founder": founder, "incumbent": champion, "v2": None}
     with get_context("spawn").Pool(workers) as pool:
         scores = shmir_evolve.evaluate(pool.imap, output, "training", population, rivals,
-                                       seed, BLOCKS, SAMPLES, False)
+                                       seed, BLOCKS, SAMPLES, False, floor_guard=True)
     # Genome zero is always the parent. Stable max keeps it on a tie.
     selected = max(range(len(population)), key=lambda i: scores[i]["fitness"])
     details = dict(generation=generation, seed=seed, sigma=SIGMA, selected=selected, scores=scores)
@@ -252,8 +268,9 @@ def advance(data: Path, workers: int, runner: str = "local") -> dict:
         current = dict(generation=generation, date=now, selected=details["selected"],
                        trainingMatches=sum(s["matches"] for s in details["scores"]),
                        fixed=fixed, fresh=fresh, model=model_hash(candidate),
-                       runner=runner, workers=workers, trainingSeconds=round(trained-start, 3),
+                       screen=2, runner=runner, workers=workers, trainingSeconds=round(trained-start, 3),
                        testSeconds=round(tested-trained, 3))
+        history["policy"] = policy_hash()
         history["updated"] = now
         history["generations"].append(current)
         validate(history, candidate)

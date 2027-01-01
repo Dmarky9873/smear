@@ -53,6 +53,20 @@ class EvolutionTests(unittest.TestCase):
             self.assertEqual(result["winner"] is None, bool(result["draw"]))
         self.assertEqual(before, random.getstate())
 
+    def test_training_score_floor_and_near_miss(self):
+        from backend.shmir_evolve import _Contestant
+        from types import SimpleNamespace
+        weights = initial(random.Random(4), MODEL_PATH)
+        bot = _Contestant("Seat 0", weights, 8, False)
+        obs = SimpleNamespace(auction=SimpleNamespace(dealer_index=3))
+        safe = SimpleNamespace(scores=(-25, 20), units=(0, 1, 0, 1), n=4, us=0, target=21)
+        old = bot._equity(safe, obs)
+        bot.floor_guard = True
+        new = bot._equity(safe, obs)
+        self.assertEqual(old([0, 6], 0, 6), new([0, 6], 0, 6))
+        tail = SimpleNamespace(scores=(-26, 20), us=0, value=object())
+        self.assertIs(bot._equity(tail, obs), tail.value)
+
     def test_fitness_weights_each_layout_equally_and_counts_draws(self):
         rows = [dict(genome=0, layout=x, win=int(x == 1), draw=int(x == 2))
                 for x in (0, 0, 0, 1, 1, 2, 2)]

@@ -12,6 +12,7 @@ import argparse
 from contextlib import nullcontext
 from dataclasses import asdict, dataclass
 import json
+from functools import partial
 from math import exp, isfinite
 from multiprocessing import get_context
 from pathlib import Path
@@ -68,6 +69,8 @@ class _Critic:
 
 
 class _Contestant(ShmirV3Player):
+    floor_guard = False
+
     def __init__(self, name, weights, budget, scratch):
         super().__init__(name)
         self.critic = _Critic(weights)
@@ -77,6 +80,11 @@ class _Contestant(ShmirV3Player):
             self.BID_BLEND = 0.0
 
     def _equity(self, pos, obs):
+        # When even +6 cannot clear the network's -20 feature floor,
+        # bidding another six appears costless. Only then use the original
+        # smooth score gradient and exact terminal win condition in doubles.
+        if self.floor_guard and len(pos.scores) == 2 and pos.scores[pos.us] + 6 <= -20:
+            return pos.value
         order = order_masks(tuple(pos.units), (obs.auction.dealer_index + 1) % pos.n)
         scores = [{d: self.critic.score(min(pos.target - 1, score + d), mask)
                    for d in range(-6, 7)} for score, mask in zip(pos.scores, order)]
@@ -111,7 +119,7 @@ def schedule(first_seed, blocks, rivals, genomes):
                     yield Game(first_seed + 3 * block + layout, layout, seat, rival, genome)
 
 
-def _play(job):
+def _play(job, *, floor_guard=False):
     game, weights, rival_weights, budget, scratch = job
     units = LAYOUTS[game.layout]
     n = len(units)
@@ -128,6 +136,8 @@ def _play(job):
             bot.ENDGAME_LIMIT = 0
         else:
             bot = _Contestant(name, rival_weights, budget, scratch)
+        if isinstance(bot, _Contestant):
+            bot.floor_guard = floor_guard
         bots[name] = bot
     saved = random.getstate()
     try:
@@ -158,10 +168,10 @@ def _summary(rows, index):
                 fitness=mean(by_layout))
 
 
-def evaluate(mapper, output, tag, population, rivals, seed, blocks, samples, scratch):
+def evaluate(mapper, output, tag, population, rivals, seed, blocks, samples, scratch, *, floor_guard=False):
     games = list(schedule(seed, blocks, tuple(rivals), len(population)))
     jobs = [(g, population[g.genome], rivals[g.rival], samples, scratch) for g in games]
-    records = list(mapper(_play, jobs))
+    records = list(mapper(partial(_play, floor_guard=floor_guard), jobs))
     with (output / f"{tag}.jsonl").open("x") as f:
         for record in records:
             print(json.dumps(record), file=f)

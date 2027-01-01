@@ -96,10 +96,35 @@ class TrackerTests(unittest.TestCase):
                      seed=seed, outcome="win")
                 for seed in range(8700000, 8700016) for seat in range(3)]
         self.assertEqual(track.fixed_counts([{"event": "manifest"}, *rows, {"event": "summary"}]),
-                         dict(matches=48, draws=0, wins=48))
+                         dict(matches=48, draws=0, wins=48, winsBySeed="3" * 16))
         for bad in (rows[:-1], [*rows[:-1], rows[0]], [*rows[:-1], dict(rows[-1], outcome="timeout")]):
             with self.assertRaises(ValueError):
                 track.fixed_counts(bad)
+
+    def test_wins_by_seed_preserve_deal_order_and_match_totals(self):
+        rows = [dict(event="match", opponent="shmir", candidate_team=seat, seed=8700000+i,
+                     outcome="win" if seat < i % 4 else "loss")
+                for i in range(16) for seat in range(3)]
+        panel = track.fixed_counts(reversed(rows))
+        self.assertEqual(panel["winsBySeed"], "0123" * 4)
+        track._check_counts(panel, 16)
+        for bad in ("3", "0123" * 3 + "0024", "0" * 16, None):
+            with self.assertRaises(ValueError):
+                track._check_counts(dict(panel, winsBySeed=bad), 16)
+        with self.assertRaises(ValueError):
+            track._check_counts(dict(panel, draws=1), 16)
+
+    def test_only_unmodified_historical_screen_can_upgrade(self):
+        original = dict(self.history, policy=track.ORIGINAL_SCREEN)
+        with patch.object(track, "policy_hash", return_value=track.GUARDED_SCREEN):
+            track.validate(original, self.parent)
+            with self.assertRaises(ValueError):
+                track.validate(dict(original, generations=[
+                    dict(original["generations"][0], screen=2)]), self.parent)
+            modern = dict(original, policy=track.GUARDED_SCREEN)
+        with patch.object(track, "policy_hash", return_value=track.ORIGINAL_SCREEN):
+            with self.assertRaises(ValueError):
+                track.validate(modern, self.parent)
 
     def test_drift_corruption_and_missing_panel_stop_before_training(self):
         for stale in (
@@ -126,6 +151,8 @@ class TrackerTests(unittest.TestCase):
         benchmark.return_value = self.fixed, self.fresh
         with patch.object(track, "monotonic", side_effect=(900.0, 976.1, 1030.2)):
             record = track.advance(self.data, 2, runner="mac")
+        self.assertEqual(record["screen"], 2)
+        self.assertIs(evaluate.call_args.kwargs["floor_guard"], True)
         self.assertEqual(record["runner"], "mac")
         self.assertEqual(record["workers"], 2)
         self.assertEqual(record["trainingSeconds"], 76.1)

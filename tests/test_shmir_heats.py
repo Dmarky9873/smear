@@ -113,7 +113,8 @@ class HeatTests(unittest.TestCase):
     @patch.object(heats, "get_context")
     @patch.object(evolve, "evaluate")
     def test_historical_replay_preserves_mutation_stream_and_skips_existing(self, evaluate, context, _):
-        def fake(mapper, output, tag, genomes, rivals, seed, blocks, samples, scratch):
+        def fake(mapper, output, tag, genomes, rivals, seed, blocks, samples, scratch, *, floor_guard):
+            self.assertEqual(floor_guard, seed == 56000700)
             self.assertEqual(tuple(rivals), ("founder", "incumbent", "v2"))
             self.assertEqual((blocks, samples, scratch), (6, 8, False))
             games = fixtures(seed, 3 if seed == 56000700 else 0)
@@ -130,7 +131,7 @@ class HeatTests(unittest.TestCase):
             cp = checkpoint(i + 1, self.parent, sigma, fixtures(46010000 + 18*i), 0)
             initial.append(dict(checkpoint=cp))
             rows.append(summary(i + 1, cp))
-        rows.append(summary(7, self.checkpoint, 3))
+        rows.append(dict(summary(7, self.checkpoint, 3), screen=2))
         history = dict(version=2, policy="p", opponent="shmir", copies=2,
                        updated=rows[-1]["date"], generations=rows)
         for key, value in (("initial", initial), ("history", history), ("checkpoint", self.checkpoint)):
@@ -140,6 +141,8 @@ class HeatTests(unittest.TestCase):
         for i, expected in enumerate(networks):
             archive = json.loads(gzip.decompress(heats._path(self.data, i+1).read_bytes()))
             self.assertEqual(archive["competitors"][4]["network"], [list(r) for r in expected[4]])
+        self.assertEqual(json.loads(gzip.decompress(heats._path(self.data, 7).read_bytes()))["screen"], 2)
+        self.assertEqual(json.loads(gzip.decompress(heats._path(self.data, 1).read_bytes()))["screen"], 1)
         evaluate.reset_mock()
         context.reset_mock()
         heats.backfill(self.data, 4)

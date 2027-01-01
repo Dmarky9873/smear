@@ -12,6 +12,10 @@ The selected policy then plays the full V3 search against **two** copies of Shmi
 
 A change of a single win is 2.08 percentage points on the fixed benchmark and 4.17 on fresh deals. Outcomes from different seats on the same sequence are correlated. Use several generations of fresh results and a separate paired tournament before making any release decision.
 
+New results keep the number of wins on each three-seat rotation in `winsBySeed`, one digit per deal sequence, when there are no draws. An approximate 95% interval uses a Student t critical value and the sample standard error of those sequence win rates. It describes a single test. Rechecking the same deals, looking across many generations or comparing different opponents requires separate evidence.
+
+Rows marked `screen: 2` use a safeguard for doubles during selection. At scores of −26 or lower, even six points cannot lift the team above the network’s −20 input floor. The bot uses the original score evaluation there so it still sees the cost of a failed bid. Earlier heats replay with their original rules. This one-way migration keeps the V2 tests unchanged.
+
 ## Operating the experiment
 
 GitHub checks every five minutes at minutes 2, 7, 12 and so on. Delayed and skipped jobs are possible. A manual run or an edit to the workflow also requests one generation. The Mac takes over on demand and runs continuously while awake. Both runners use the same pinned code, four workers, an expiring 35-minute lease on the results branch and fast-forward Git pushes. GitHub skips if the Mac owns a generation. Starting the Mac during a cloud run waits until that run finishes. An interruption can discard an unfinished generation. The last committed network remains available. Never publish from an outdated clone.

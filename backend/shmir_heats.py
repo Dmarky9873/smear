@@ -86,7 +86,7 @@ def _publish(data, row, population, games, checkpoint):
     if track.model_hash(dict(format=neural.FORMAT, network=genomes[selected])) != row["model"]:
         raise ValueError(f"generation {generation} does not reproduce the selected weights")
 
-    heat = dict(version=1, generation=generation, seed=seed, sigma=sigma, selected=selected,
+    heat = dict(version=1, screen=row.get("screen", 1), generation=generation, seed=seed, sigma=sigma, selected=selected,
                 competitors=[dict(network=w, **score) for w, score in zip(genomes, scores)],
                 games=games)
     content = json.dumps(heat, separators=(",", ":"), allow_nan=False).encode()
@@ -139,7 +139,7 @@ def backfill(data: Path, workers: int) -> None:
             rivals = dict(zip(_RIVALS, (founder, parent, None)))
             with TemporaryDirectory() as tmp, get_context("spawn").Pool(workers) as pool:
                 evolve.evaluate(pool.imap, Path(tmp), "training", genomes, rivals, seed,
-                                track.BLOCKS, track.SAMPLES, False)
+                                track.BLOCKS, track.SAMPLES, False, floor_guard=row.get("screen") == 2)
                 games = [json.loads(line) for line in (Path(tmp) / "training.jsonl").read_bytes().splitlines()]
             checkpoint = initial[generation] if generation <= _INITIAL else None
             if generation == len(rows) - 1:

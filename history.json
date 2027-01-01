@@ -1065,7 +1065,31 @@
       "workers": 8,
       "trainingSeconds": 18.345,
       "testSeconds": 45.096
+    },
+    {
+      "generation": 48,
+      "date": "2027-01-01T21:07:29Z",
+      "selected": 3,
+      "trainingMatches": 210,
+      "fixed": {
+        "wins": 20,
+        "draws": 0,
+        "matches": 48,
+        "winsBySeed": "1211101111222121"
+      },
+      "fresh": {
+        "wins": 5,
+        "draws": 0,
+        "matches": 24,
+        "winsBySeed": "01101011"
+      },
+      "model": "3e7bf67f360556854e40707e342cc059f4246f9494419b6657f30e998648d999",
+      "screen": 3,
+      "runner": "mac",
+      "workers": 8,
+      "trainingSeconds": 16.678,
+      "testSeconds": 43.008
     }
   ],
-  "updated": "2027-01-01T21:06:28Z"
+  "updated": "2027-01-01T21:07:29Z"
 }

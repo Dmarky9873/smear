@@ -3,7 +3,7 @@
   "since": "2027-01-01T20:08:55Z",
   "lease_id": "480b059f8a81c97e1a57381e",
   "workers": 8,
-  "active": true,
-  "generation": 11,
-  "expires": "2027-01-01T20:45:43Z"
+  "active": false,
+  "generation": 10,
+  "expires": "2027-01-01T20:11:02Z"
 }

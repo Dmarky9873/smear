@@ -7,8 +7,10 @@ from fastapi.middleware.cors import CORSMiddleware
 
 try:
     from .api import router
+    from .shmir_revision import install_revision_route
 except ImportError:
     from api import router
+    from shmir_revision import install_revision_route
 
 
 def load_cors_origins() -> list[str]:
@@ -40,6 +42,7 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
     app.include_router(router)
+    install_revision_route(app)
     return app
 
 

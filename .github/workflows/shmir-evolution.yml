@@ -26,7 +26,7 @@ jobs:
       - name: Load the pinned simulator from shmir-lab
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: d740e1aecc6cb5516b984a7c1020197857c3b2d5
+          ref: fcc4b08436534852d13f1971fe8993edbbcd48c9
           persist-credentials: false
       - name: Read the previous generation
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "policy": "3feda316a14e4f2fdeef5fcaf2cf86ea5124f7929dae23e1c836f1a8490ab8be",
+  "policy": "e0093d47724661e7c998cf39699e11c7035a68afe8a3fa122b6a9e410b8748f0",
   "opponent": "shmir",
   "copies": 2,
   "generations": [
@@ -153,7 +153,31 @@
       "workers": 4,
       "trainingSeconds": 205.503,
       "testSeconds": 334.462
+    },
+    {
+      "generation": 10,
+      "date": "2027-01-01T20:10:43Z",
+      "selected": 3,
+      "trainingMatches": 210,
+      "fixed": {
+        "wins": 19,
+        "draws": 0,
+        "matches": 48,
+        "winsBySeed": "1111101111222121"
+      },
+      "fresh": {
+        "wins": 9,
+        "draws": 0,
+        "matches": 24,
+        "winsBySeed": "11112111"
+      },
+      "model": "aecc93ab2f80f8f45abe584f606c999ee932a255c1f5145a308af5daee9b0133",
+      "screen": 2,
+      "runner": "mac",
+      "workers": 8,
+      "trainingSeconds": 20.479,
+      "testSeconds": 85.297
     }
   ],
-  "updated": "2027-01-01T20:08:40Z"
+  "updated": "2027-01-01T20:10:43Z"
 }

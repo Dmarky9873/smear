@@ -4,10 +4,10 @@
   "lease_id": "23981f53996dd9600c92df04",
   "workers": 8,
   "active": true,
-  "generation": 14,
-  "startedAt": "2027-01-01T20:17:04Z",
-  "updated": "2027-01-01T20:18:17Z",
+  "generation": 15,
+  "startedAt": "2027-01-01T20:18:26Z",
+  "updated": "2027-01-01T20:18:26Z",
   "total": 282,
-  "completed": 264,
-  "expires": "2027-01-01T20:53:17Z"
+  "completed": 0,
+  "expires": "2027-01-01T20:53:26Z"
 }

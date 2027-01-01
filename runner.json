@@ -1,9 +1,9 @@
 {
   "runner": "mac",
-  "since": "2027-01-01T19:59:36Z",
-  "lease_id": "0261b7fb357cd336c2f41845",
-  "workers": 4,
-  "active": false,
-  "generation": 9,
-  "expires": "2027-01-01T20:08:45Z"
+  "since": "2027-01-01T20:08:55Z",
+  "lease_id": "480b059f8a81c97e1a57381e",
+  "workers": 8,
+  "active": true,
+  "generation": 10,
+  "expires": "2027-01-01T20:43:55Z"
 }

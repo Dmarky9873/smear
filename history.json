@@ -1,0 +1,117 @@
+{
+  "version": 2,
+  "policy": "3feda316a14e4f2fdeef5fcaf2cf86ea5124f7929dae23e1c836f1a8490ab8be",
+  "opponent": "shmir",
+  "copies": 2,
+  "generations": [
+    {
+      "generation": 0,
+      "date": "2027-01-01T19:28:59Z",
+      "selected": 0,
+      "trainingMatches": 0,
+      "fixed": {
+        "wins": 20,
+        "draws": 0,
+        "matches": 48
+      },
+      "fresh": null,
+      "model": "37ba0863016c491662d00a75a41d00e106c668cf2664bc5627613560c23e3fd1"
+    },
+    {
+      "generation": 1,
+      "date": "2027-01-01T19:30:37Z",
+      "selected": 0,
+      "trainingMatches": 210,
+      "fixed": {
+        "wins": 20,
+        "draws": 0,
+        "matches": 48
+      },
+      "fresh": null,
+      "model": "37ba0863016c491662d00a75a41d00e106c668cf2664bc5627613560c23e3fd1"
+    },
+    {
+      "generation": 2,
+      "date": "2027-01-01T19:31:59Z",
+      "selected": 3,
+      "trainingMatches": 210,
+      "fixed": {
+        "wins": 20,
+        "draws": 0,
+        "matches": 48
+      },
+      "fresh": null,
+      "model": "c4163c4fc303b1c5716b322c728d395adae8571795310ec99227e7d997d12d5a"
+    },
+    {
+      "generation": 3,
+      "date": "2027-01-01T19:33:24Z",
+      "selected": 4,
+      "trainingMatches": 210,
+      "fixed": {
+        "wins": 21,
+        "draws": 0,
+        "matches": 48
+      },
+      "fresh": null,
+      "model": "d5423754223ed8053d9581253bf3e19401089f73ea3ea1d821a63822baf147a3"
+    },
+    {
+      "generation": 4,
+      "date": "2027-01-01T19:34:18Z",
+      "selected": 0,
+      "trainingMatches": 210,
+      "fixed": {
+        "wins": 21,
+        "draws": 0,
+        "matches": 48
+      },
+      "fresh": null,
+      "model": "d5423754223ed8053d9581253bf3e19401089f73ea3ea1d821a63822baf147a3"
+    },
+    {
+      "generation": 5,
+      "date": "2027-01-01T19:36:26Z",
+      "selected": 0,
+      "trainingMatches": 210,
+      "fixed": {
+        "wins": 21,
+        "draws": 0,
+        "matches": 48
+      },
+      "fresh": null,
+      "model": "d5423754223ed8053d9581253bf3e19401089f73ea3ea1d821a63822baf147a3"
+    },
+    {
+      "generation": 6,
+      "date": "2027-01-01T19:37:21Z",
+      "selected": 1,
+      "trainingMatches": 210,
+      "fixed": {
+        "wins": 20,
+        "draws": 0,
+        "matches": 48
+      },
+      "fresh": null,
+      "model": "f2d38f0fb8458d5e75f0a9257cb47108a91ade7c3dc8011e504b7d38125ccaad"
+    },
+    {
+      "generation": 7,
+      "date": "2027-01-01T19:52:01Z",
+      "selected": 2,
+      "trainingMatches": 210,
+      "fixed": {
+        "wins": 20,
+        "draws": 0,
+        "matches": 48
+      },
+      "fresh": {
+        "wins": 9,
+        "draws": 0,
+        "matches": 24
+      },
+      "model": "bef617396e61078d3744341d1a97806c9084ecd8a24d0187a7ff5a8c06b9fa3e"
+    }
+  ],
+  "updated": "2027-01-01T19:52:01Z"
+}

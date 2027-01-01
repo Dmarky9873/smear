@@ -1,5 +1,6 @@
 import unittest
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -180,6 +181,18 @@ class SimulatorTeamSizeTests(unittest.TestCase):
                 team_size=2,
                 three_player=True,
             )
+
+    def test_script_entrypoint_runs_shmir_with_repo_on_pythonpath(self):
+        root = Path(__file__).resolve().parents[1]
+        run = subprocess.run(
+            [sys.executable, "backend/simulator.py", "--seed", "0", "1", "2", "random", "shmir"],
+            cwd=root,
+            env={**os.environ, "PYTHONPATH": str(root)},
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertIn("shmir", json.loads(run.stdout)["models"])
 
     def test_script_entrypoint_runs_with_greedy_model(self):
         repo_root = Path(__file__).resolve().parents[1]

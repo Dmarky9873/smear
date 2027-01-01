@@ -1,0 +1,19 @@
+svg[data-ink] {
+  display: block;
+  color: var(--card-ink);
+  fill: currentColor;
+  background: var(--card-paper);
+}
+
+svg[data-ink="red"] { color: var(--card-red); }
+
+svg[data-ink] text {
+  font-family: var(--font-display);
+  font-weight: 660;
+  letter-spacing: -0.05em;
+}
+
+.playing-card__svg {
+  width: 100%;
+  aspect-ratio: 5 / 7;
+}

@@ -6,6 +6,11 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from backend.bots.registry import (
+    _fingerprint_paths_for_spec,
+    get_ready_bot_rating_fingerprint,
+    get_ready_bot_spec,
+)
 from backend.continuous_sim import (
     ContinuousSimResult,
     EloEntry,
@@ -233,8 +238,53 @@ class ContinuousSimHelperTests(unittest.TestCase):
         self.assertEqual(ratings["optimal-bot"].games_played, 0)
         self.assertEqual(
             persisted_fingerprints["optimal-bot"],
-            "optimal-bot:v2",
+            get_ready_bot_rating_fingerprint("optimal-bot"),
         )
+        self.assertTrue(
+            persisted_fingerprints["optimal-bot"].startswith(
+                "optimal-bot:v2:sha256:"
+            )
+        )
+
+    def test_automatic_fingerprint_includes_selected_neural_model(self):
+        for version in range(1, 6):
+            with self.subTest(version=version):
+                spec = get_ready_bot_spec(f"neural-3p-v{version}")
+                _, model_paths = _fingerprint_paths_for_spec(spec)
+                self.assertEqual(
+                    [model_path.name for model_path in model_paths],
+                    [f"neural_3p_v{version}.json"],
+                )
+
+    def test_automatic_fingerprint_changes_with_model_artifact_contents(self):
+        spec = get_ready_bot_spec("neural-3p-v5")
+        with tempfile.TemporaryDirectory() as temp_dir:
+            model_copy = Path(temp_dir) / "neural_3p_v5.json"
+            model_copy.write_bytes(b'{"weights":[1.0]}')
+            with patch(
+                "backend.bots.registry._fingerprint_paths_for_spec",
+                return_value=((), (model_copy,)),
+            ):
+                first_fingerprint = get_ready_bot_rating_fingerprint(spec.id)
+                model_copy.write_bytes(b'{"weights":[2.0]}')
+                second_fingerprint = get_ready_bot_rating_fingerprint(spec.id)
+
+        self.assertNotEqual(first_fingerprint, second_fingerprint)
+
+    def test_automatic_fingerprint_changes_with_source_contents(self):
+        spec = get_ready_bot_spec("greedy")
+        with tempfile.TemporaryDirectory() as temp_dir:
+            source_copy = Path(temp_dir) / "greedy_bot.py"
+            source_copy.write_text("BEHAVIOR = 1\n", encoding="utf-8")
+            with patch(
+                "backend.bots.registry._fingerprint_paths_for_spec",
+                return_value=((source_copy,), ()),
+            ):
+                first_fingerprint = get_ready_bot_rating_fingerprint(spec.id)
+                source_copy.write_text("BEHAVIOR = 2\n", encoding="utf-8")
+                second_fingerprint = get_ready_bot_rating_fingerprint(spec.id)
+
+        self.assertNotEqual(first_fingerprint, second_fingerprint)
 
     @patch("backend.continuous_sim.ProcessPoolExecutor", side_effect=PermissionError)
     def test_parallel_executor_falls_back_to_threads_when_processes_unavailable(

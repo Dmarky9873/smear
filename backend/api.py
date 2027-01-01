@@ -54,7 +54,7 @@ try:
     )
     from .store import GameNotInitializedError, RoundNotTerminalError, game_store
     from .bots.registry import get_ready_bot_spec, list_ready_bot_metadata
-    from .learn import generate_learn_challenge
+    from .learn import DEFAULT_LEARN_BOT_ID, generate_learn_challenge
 except ImportError:
     from donations import (
         DonationCheckoutError,
@@ -97,7 +97,7 @@ except ImportError:
     )
     from store import GameNotInitializedError, RoundNotTerminalError, game_store
     from bots.registry import get_ready_bot_spec, list_ready_bot_metadata
-    from learn import generate_learn_challenge
+    from learn import DEFAULT_LEARN_BOT_ID, generate_learn_challenge
 
 
 router = APIRouter()
@@ -260,7 +260,7 @@ def get_ready_bots() -> dict:
 @router.get("/learn/challenge", response_model=LearnChallengeResponse)
 def get_learn_challenge(
     phase: str | None = Query(default=None, pattern="^(auction|play)$"),
-    bot_id: str = Query(default="optimal-bot"),
+    bot_id: str = Query(default=DEFAULT_LEARN_BOT_ID),
 ) -> dict:
     try:
         return generate_learn_challenge(preferred_phase=phase, bot_id=bot_id)

@@ -45,11 +45,7 @@ function navigateTo(view: PublicPage) {
 function RouteLoading() {
   return (
     <main id="main-content" className="route-loading" aria-live="polite" aria-busy="true">
-      <img src="/logo.svg" alt="" aria-hidden="true" />
-      <div>
-        <strong>Pulling up a chair</strong>
-        <span>Setting the table…</span>
-      </div>
+      Setting the table…
     </main>
   );
 }
@@ -57,6 +53,7 @@ function RouteLoading() {
 export default function App() {
   const [hash, setHash] = useState(() => window.location.hash);
   const view = viewFromHash(hash);
+  const mode = new URLSearchParams(hash.split("?")[1]).get("mode");
   const navigation = {
     onNavigateHome: () => navigateTo("home"),
     onNavigatePlay: () => navigateTo("play"),
@@ -72,22 +69,28 @@ export default function App() {
 
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0 });
-  }, [hash]);
+    const titles: Record<PublicPage, string> = {
+      home: "Play Smear — Gather around the table",
+      play:
+        mode === "bots" ? "Play with bots · Smear" :
+        mode === "host" ? "Host a table · Smear" :
+        mode === "join" ? "Join a table · Smear" : "Choose a table · Smear",
+      learn: "Learn Smear",
+      "learn/tutorial": "How to play · Smear",
+      "learn/practice": "Practice · Smear",
+      donate: "Support Smear",
+    };
+    document.title = titles[view];
+  }, [hash, mode, view]);
 
   if (view === "home") {
     return <LandingPage {...navigation} />;
   }
 
-  if (view === "play") {
-    return (
-      <Suspense fallback={<RouteLoading />}>
-        <PlayApp />
-      </Suspense>
-    );
-  }
-
   let content: ReactNode;
-  if (view === "learn") {
+  if (view === "play") {
+    content = <PlayApp key={hash} mode={mode} {...navigation} />;
+  } else if (view === "learn") {
     content = (
       <LearnPage
         {...navigation}
@@ -116,19 +119,7 @@ export default function App() {
         onNavigateHome={navigation.onNavigateHome}
         onNavigatePlay={navigation.onNavigatePlay}
         onNavigateLearn={navigation.onNavigateLearn}
-        actions={
-          <a
-            className="legacy-support-link"
-            href="#donate"
-            aria-current={view === "donate" ? "page" : undefined}
-            onClick={(event) => {
-              event.preventDefault();
-              navigation.onNavigateDonate();
-            }}
-          >
-            Support
-          </a>
-        }
+        onNavigateDonate={navigation.onNavigateDonate}
       />
       <Suspense fallback={<RouteLoading />}>{content}</Suspense>
     </>

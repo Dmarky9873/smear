@@ -1,16 +1,29 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import time
 from typing import Sequence
 
 try:
-    from .bots.base import BotPlayer
+    from .bots.base import (
+        BotInformationAccess,
+        BotPlayer,
+        dispatch_bot_auction_decision,
+        dispatch_bot_card_decision,
+    )
+    from .bots.observation import BotObservation
     from .bots.registry import build_ready_bot, get_ready_bot_spec
     from .card_utils import sort_cards
     from .engine import Auction, Game, get_legal_actions, score_round_details
     from .models import AuctionEvent, Card, Play
 except ImportError:
-    from bots.base import BotPlayer
+    from bots.base import (
+        BotInformationAccess,
+        BotPlayer,
+        dispatch_bot_auction_decision,
+        dispatch_bot_card_decision,
+    )
+    from bots.observation import BotObservation
     from bots.registry import build_ready_bot, get_ready_bot_spec
     from card_utils import sort_cards
     from engine import Auction, Game, get_legal_actions, score_round_details
@@ -71,12 +84,61 @@ class GameSession:
         return "play"
 
 
+def build_bot_observation(
+    session: GameSession,
+    player_name: str,
+) -> BotObservation:
+    """Create the immutable public view for one bot decision."""
+
+    return BotObservation.from_state(
+        perspective_player_name=player_name,
+        round_state=session.game.round_state,
+        auction_state=session.auction.state,
+        teams=session.teams,
+        match_scores=session.match_scores,
+        target_score=session.target_score,
+        round_number=session.round_number,
+    )
+
+
+def sync_bot_to_session(
+    bot: BotPlayer,
+    session: GameSession,
+    player_name: str,
+) -> BotObservation:
+    """Synchronize a bot without disclosing private state to fair bots."""
+
+    game_player = session.game.get_player_by_name(player_name)
+    bot._cards = set(game_player.cards)
+    observation = build_bot_observation(session, player_name)
+    has_full_state_access = (
+        bot.information_access == BotInformationAccess.OMNISCIENT
+    )
+    if has_full_state_access and hasattr(bot, "set_match_context"):
+        bot.set_match_context(
+            player_names=session.player_names,
+            teams=session.teams,
+            match_scores=session.match_scores,
+            target_score=session.target_score,
+            auction_state=session.auction.state,
+            round_state=session.game.round_state,
+        )
+    elif not has_full_state_access:
+        bot.set_match_observation(observation)
+    return observation
+
+
 @dataclass(frozen=True)
 class MatchResult:
     rounds_played: int
     is_draw: bool
     winner_names: list[str]
     final_scores: dict[str, int]
+    auction_decision_seconds: tuple[float, ...] = ()
+    play_decision_seconds: tuple[float, ...] = ()
+    auction_decision_timings: tuple[tuple[str, float], ...] = ()
+    play_decision_timings: tuple[tuple[str, float], ...] = ()
+
 
 def serialize_auction_event(event: AuctionEvent) -> dict:
     payload = {"type": event.action}
@@ -161,6 +223,10 @@ def _normalize_player_bots(
 class MatchController:
     def __init__(self, session: GameSession):
         self.session = session
+        self._auction_decision_seconds: list[float] = []
+        self._play_decision_seconds: list[float] = []
+        self._auction_decision_timings: list[tuple[str, float]] = []
+        self._play_decision_timings: list[tuple[str, float]] = []
 
     @classmethod
     def create(
@@ -208,19 +274,12 @@ class MatchController:
             controller.run_bot_turns()
         return controller
 
-    def _sync_bot_hand(self, player_name: str) -> None:
+    def _build_bot_observation(self, player_name: str) -> BotObservation:
+        return build_bot_observation(self.session, player_name)
+
+    def _sync_bot_hand(self, player_name: str) -> BotObservation:
         bot = self.session.bots[player_name]
-        game_player = self.session.game.get_player_by_name(player_name)
-        bot._cards = set(game_player.cards)
-        if hasattr(bot, "set_match_context"):
-            bot.set_match_context(
-                player_names=self.session.player_names,
-                teams=self.session.teams,
-                match_scores=self.session.match_scores,
-                target_score=self.session.target_score,
-                auction_state=self.session.auction.state,
-                round_state=self.session.game.round_state,
-            )
+        return sync_bot_to_session(bot, self.session, player_name)
 
     def _sync_all_bot_hands(self) -> None:
         for player_name in self.session.bots:
@@ -281,9 +340,21 @@ class MatchController:
         return None
 
     def _run_bot_auction_turn(self, player_name: str) -> None:
-        self._sync_bot_hand(player_name)
+        observation = self._sync_bot_hand(player_name)
         bot = self.session.bots[player_name]
-        action = bot.choose_auction_action(self.session.auction.state)
+        started_at = time.perf_counter()
+        try:
+            action = dispatch_bot_auction_decision(
+                bot,
+                observation=observation,
+                full_auction_state=self.session.auction.state,
+            )
+        finally:
+            elapsed_seconds = max(0.0, time.perf_counter() - started_at)
+            self._auction_decision_seconds.append(elapsed_seconds)
+            self._auction_decision_timings.append(
+                (player_name, elapsed_seconds)
+            )
         legal_actions = self.session.auction.legal_actions()
         if action not in legal_actions:
             raise ValueError(
@@ -297,10 +368,22 @@ class MatchController:
         self._advance_or_finalize_auction()
 
     def _run_bot_play_turn(self, player_name: str) -> None:
-        self._sync_bot_hand(player_name)
+        observation = self._sync_bot_hand(player_name)
         bot = self.session.bots[player_name]
         legal_cards = get_legal_actions(self.session.game.round_state)
-        card = bot.choose_card(self.session.game.round_state)
+        started_at = time.perf_counter()
+        try:
+            card = dispatch_bot_card_decision(
+                bot,
+                observation=observation,
+                full_round_state=self.session.game.round_state,
+            )
+        finally:
+            elapsed_seconds = max(0.0, time.perf_counter() - started_at)
+            self._play_decision_seconds.append(elapsed_seconds)
+            self._play_decision_timings.append(
+                (player_name, elapsed_seconds)
+            )
         if card not in legal_cards:
             legal_codes = sorted(legal_card.code for legal_card in legal_cards)
             raise ValueError(
@@ -581,6 +664,14 @@ class MatchController:
                     is_draw=False,
                     winner_names=self.session.match_winner_names,
                     final_scores=dict(self.session.match_scores),
+                    auction_decision_seconds=tuple(self._auction_decision_seconds),
+                    play_decision_seconds=tuple(self._play_decision_seconds),
+                    auction_decision_timings=tuple(
+                        self._auction_decision_timings
+                    ),
+                    play_decision_timings=tuple(
+                        self._play_decision_timings
+                    ),
                 )
 
             if round_index < alpha:
@@ -591,4 +682,12 @@ class MatchController:
             is_draw=True,
             winner_names=[],
             final_scores=dict(self.session.match_scores),
+            auction_decision_seconds=tuple(self._auction_decision_seconds),
+            play_decision_seconds=tuple(self._play_decision_seconds),
+            auction_decision_timings=tuple(
+                self._auction_decision_timings
+            ),
+            play_decision_timings=tuple(
+                self._play_decision_timings
+            ),
         )

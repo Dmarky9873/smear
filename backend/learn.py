@@ -6,27 +6,47 @@ from random import Random
 from uuid import uuid4
 
 try:
-    from .bots.base import BotPlayer
+    from .bots.base import (
+        BotPlayer,
+        dispatch_bot_auction_decision,
+        dispatch_bot_card_decision,
+    )
     from .bots.greedy_bot import GreedyPlayer
+    from .bots.observation import BotObservation
     from .bots.registry import build_ready_bot, get_ready_bot_spec
     from .constants import GAME_VALUES, RANK_ORDER
     from .engine import get_legal_actions
-    from .gameplay import GameSession, MatchController, serialize_auction_event
-    from .models import AuctionEvent, Card, get_cards_value, would_win
+    from .gameplay import (
+        GameSession,
+        MatchController,
+        serialize_auction_event,
+        sync_bot_to_session,
+    )
+    from .models import AuctionEvent, Card, would_win
     from .serializers import serialize_game
 except ImportError:
-    from bots.base import BotPlayer
+    from bots.base import (
+        BotPlayer,
+        dispatch_bot_auction_decision,
+        dispatch_bot_card_decision,
+    )
     from bots.greedy_bot import GreedyPlayer
+    from bots.observation import BotObservation
     from bots.registry import build_ready_bot, get_ready_bot_spec
     from constants import GAME_VALUES, RANK_ORDER
     from engine import get_legal_actions
-    from gameplay import GameSession, MatchController, serialize_auction_event
-    from models import AuctionEvent, Card, get_cards_value, would_win
+    from gameplay import (
+        GameSession,
+        MatchController,
+        serialize_auction_event,
+        sync_bot_to_session,
+    )
+    from models import AuctionEvent, Card, would_win
     from serializers import serialize_game
 
 
 LEARN_PLAYER_NAME = "You"
-DEFAULT_LEARN_BOT_ID = "optimal-bot"
+DEFAULT_LEARN_BOT_ID = "shmir"
 TEACHING_SUITS = ("H", "D", "C", "S")
 
 
@@ -73,29 +93,34 @@ def _current_actor_name(session: GameSession) -> str:
     return session.game.curr_player.name
 
 
-def _sync_bot_context(bot: BotPlayer, session: GameSession) -> None:
-    actor = session.game.get_player_by_name(_current_actor_name(session))
-    bot._cards = set(actor.cards)
-    if hasattr(bot, "set_match_context"):
-        bot.set_match_context(
-            player_names=session.player_names,
-            teams=session.teams,
-            match_scores=session.match_scores,
-            target_score=session.target_score,
-            auction_state=session.auction.state,
-            round_state=session.game.round_state,
-        )
+def _sync_bot_context(
+    bot: BotPlayer,
+    session: GameSession,
+) -> BotObservation:
+    return sync_bot_to_session(
+        bot,
+        session,
+        _current_actor_name(session),
+    )
 
 
 def _choose_best_action(session: GameSession, bot_id: str) -> dict:
     bot = build_ready_bot(bot_id, _current_actor_name(session))
-    _sync_bot_context(bot, session)
+    observation = _sync_bot_context(bot, session)
 
     if session.phase == "auction":
-        action = bot.choose_auction_action(deepcopy(session.auction.state))
+        action = dispatch_bot_auction_decision(
+            bot,
+            observation=observation,
+            full_auction_state=deepcopy(session.auction.state),
+        )
         return _serialize_auction_action(action)
 
-    card = bot.choose_card(session.game.round_state)
+    card = dispatch_bot_card_decision(
+        bot,
+        observation=observation,
+        full_round_state=deepcopy(session.game.round_state),
+    )
     return _serialize_card_action(card)
 
 
@@ -132,8 +157,12 @@ def _apply_teaching_auction_action(
         controller.session.auction.current_bidder_name,
         use_rollout_auction=False,
     )
-    _sync_bot_context(bot, controller.session)
-    action = bot.choose_auction_action(deepcopy(controller.session.auction.state))
+    observation = _sync_bot_context(bot, controller.session)
+    action = dispatch_bot_auction_decision(
+        bot,
+        observation=observation,
+        full_auction_state=deepcopy(controller.session.auction.state),
+    )
     if action.action == "bid":
         if action.amount is None:
             raise ValueError("teaching bid action is missing an amount")
@@ -149,8 +178,12 @@ def _apply_teaching_play_action(
         controller.session.game.curr_player.name,
         use_rollout_auction=False,
     )
-    _sync_bot_context(bot, controller.session)
-    card = bot.choose_card(controller.session.game.round_state)
+    observation = _sync_bot_context(bot, controller.session)
+    card = dispatch_bot_card_decision(
+        bot,
+        observation=observation,
+        full_round_state=deepcopy(controller.session.game.round_state),
+    )
     controller.play_card(card.code, auto_run_bots=False)
 
 
@@ -461,30 +494,43 @@ def _explain_play_action(
             "cards back for a more valuable trick."
         )
 
-    trick_cards = {play.card for play in trick.plays}
-    trick_points = get_cards_value(trick_cards | {card})
-    wins_now = would_win(card, trick)
-    card_points = get_cards_value({card})
-    lowest_point_cost = min(get_cards_value({candidate}) for candidate in legal_cards)
-
-    if wins_now and trick_points > 0:
-        return (
-            f"{bot_label} plays {card.code} because it is currently winning the trick "
-            f"and would collect {trick_points} point card{'s' if trick_points != 1 else ''}."
+    # Only describe awards supported by visible cards. An off-suit ace
+    # contributes to game, and low belongs to its owner even if captured.
+    trick_cards = [play.card for play in trick.plays] + [card]
+    awards = [
+        c for c in trick_cards
+        if c.is_joker or (c.suit == round_state.trump and c.rank in {"A", "J"})
+    ]
+    game_total = sum(GAME_VALUES.get(c.rank, 0) for c in trick_cards)
+    if would_win(card, trick):
+        result = (
+            "wins the trick" if len(trick_cards) == len(round_state.players)
+            else "takes the lead for now"
         )
-    if wins_now:
+        message = f"{bot_label} plays {card.code}, which {result}."
+        if awards:
+            message += f" Capturing {_format_card_codes(awards)} earns {len(awards)} "
+            message += "point." if len(awards) == 1 else "points."
+        if game_total:
+            message += f" The cards on the table also count for {game_total} toward game."
+        return message
+    if card.suit == round_state.trump and card.rank == session.game.low:
         return (
-            f"{bot_label} plays {card.code} because it takes control of the trick "
-            "without spending a more valuable card."
+            f"{bot_label} plays {card.code}. It loses this trick, but the low point "
+            "stays with the player who was dealt the card."
         )
-    if card_points == lowest_point_cost:
+    saved = [
+        c for c in legal_cards if c != card
+        and (c.is_joker or c.suit == round_state.trump)
+    ]
+    if saved:
         return (
-            f"{bot_label} plays {card.code} because it cannot profitably win this "
-            "trick, so it sheds one of the lowest-cost legal cards."
+            f"{bot_label} plays {card.code} and keeps {_format_card_codes(saved)} "
+            "available for a later trick."
         )
     return (
-        f"{bot_label} plays {card.code} because the lead limits the legal choices "
-        f"to {_format_card_codes(legal_cards)}; this is the best tradeoff among them."
+        f"{bot_label} plays {card.code}. It cannot take the lead with that card "
+        f"and gives up {GAME_VALUES.get(card.rank, 0)} toward game."
     )
 
 

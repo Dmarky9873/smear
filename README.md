@@ -192,7 +192,7 @@ Useful endpoints:
 - `POST /lobbies/{code}/join` adds a player to an open lobby seat.
 - `POST /lobbies/{code}/start` starts a full lobby as a shared human-controlled match.
 - `WS /lobbies/{code}/ws?player_token=...` streams player-scoped lobby and game updates.
-- `GET /learn/challenge?bot_id=optimal-bot` returns a filtered practice position, legal learner options, the selected bot action, and an explanation to reveal after the learner chooses.
+- `GET /learn/challenge?bot_id=shmir` returns a filtered practice position, legal learner options, the selected bot action, and an explanation to reveal after the learner chooses.
 
 Every stateful endpoint also accepts an `X-Smear-Session-Id` header. The browser apps generate and persist that header automatically so each browser gets its own isolated game.
 
@@ -225,6 +225,35 @@ To point either frontend at a deployed backend, set `VITE_API_BASE_URL` before s
 
 For the donation page, the browser display currency defaults to CAD. Set `VITE_DONATION_CURRENCY` to match `SMEAR_DONATION_CURRENCY` if you change it.
 
+### Playing against Shmir
+
+**Shmir** (bot ID `shmir`) is the default for new solo tables, new lobby bot seats, and practice. Use the controller or practice selector to switch back to Greedy, Optimal Bot, or any previous preset. Existing saved bot IDs still refer to their original strategies.
+
+Shmir uses only its hand and public observations. It samples possible remaining hands without replacement within a deal, respecting inferred voids, hand sizes, and the undealt pile. When a player discards on a trump lead, that player can have neither trump nor a joker. Playing trump on a side suit gives no such evidence. Public bids and the opening lead adjust the weight of each deal.
+
+- **Auction.** Compare passing and legal bids across 112 common deals. Simulate the remaining bidders and all six tricks, averaging each possible opening lead before choosing a contract. In last seat, a higher price cannot deter another bidder, so only the minimum legal bid and passing need consideration.
+- **Play.** Compare legal cards across 96 deals using two opponent response styles. With two cards left, enumerate all legal allocations when there are at most 420 before applying voids. This covers every three-player fifth trick. The bot still estimates how opponents will play those cards.
+- **Scoring.** Apply high, original-owner low, trump jack, jokers and unique game winner, then the bid penalty and non-bidder cap. Immediate wins and losses take precedence. For a continuing match, the bot estimates winning chances from the projected scores.
+
+At a three-player table with individual scores, Shmir forecasts how each later bidder will respond to each offer. Three quarters of the time it gives each later player five samples from that player's perspective, reshuffling everything outside the hypothetical hand. The remaining quarter models a player who knows the entire **sampled** deal. No simulation reads the real opposing hands or the undealt pile. The forecast accounts for guaranteed opening bids, jump bids, and an opponent raising to prevent a match win. During play Shmir gives extra weight to opponents who break ties by taking the trick and spending high game cards.
+
+Reaching 20 can leave a player waiting many rounds to win the auction. The three-player evaluation therefore gives a score lead less weight and treats a continuing match at equal scores as even odds against the field. These estimates were tuned in matches against search bots. Team play and larger tables retain the original evaluation and bidding model.
+
+The bot requires no trained checkpoint or extra runtime package. The tests replay simulated actions through the game engine and compare terminal scores across 3–8 seats.
+
+### Comparing bots on the same deals
+
+`backend.bot_benchmark` plays a candidate against copies of one opponent at a time. Every seed rotates the candidate through each seat or team. The deal generator is isolated from bot decisions, so different amounts of random sampling do not change later rounds. These examples run locally from the repository root.
+
+```bash
+python -m backend.bot_benchmark --candidate shmir --opponents greedy optimal-bot neural-3p-v5 --seed 700000 --blocks 24 --workers 4 > solo.jsonl
+python -m backend.bot_benchmark --candidate shmir --opponents greedy --players 4 --team-size 2 --seed 700000 --blocks 32 --workers 4 > teams.jsonl
+```
+
+The first command plays 72 matches per opponent. The second plays 64 matches in the public app's adjacent 2v2 layout. Add `--alternating` for opposite partners. Each match runs to 21 with a default 100-round draw limit. On Unix, `--timeout 180` imposes a 180-second limit per match. The JSONL contains the schedule, bot fingerprints, individual scores and outcomes, and per-opponent win rates and decision timings. A timeout excludes the entire affected rotation from the balanced rate. Draws stay in the denominator. Use the independent deal seeds as the units of replication and evaluate omniscient opponents separately.
+
+For loss analysis, add `--trace-rounds`. Each match then includes a `round_trace` array with the auction in turn order (zero means pass), trick leaders and played cards, raw round points, and cumulative scores after penalties and caps. The runner collects these public events after each round and keeps them separate from bot decisions.
+
 ### Simulator
 
 You can also run repeated all-bot matches from the command line:
@@ -249,7 +278,7 @@ python -m backend.simulator --depth 3 1000 50 one-trick-minmax o-one-trick-minma
 
 The simulator reports the applied override as `minimax_depth` in its JSON output.
 
-Simulator output now includes wall-clock timing metrics such as `elapsed_seconds`, `average_seconds_per_game`, `average_seconds_per_round`, `games_per_second`, and `rounds_per_second` so you can compare algorithm changes directly.
+Simulator output now includes wall-clock timing metrics such as `elapsed_seconds`, `average_seconds_per_game`, `average_seconds_per_round`, `games_per_second`, and `rounds_per_second` so you can compare algorithm changes directly. `bot_decision_timing` reports aggregate latency distributions, while `bot_decision_timing_by_model` attributes auction and play latency to each model.
 
 To reduce variance from fixed seat order, set `--fair`. This rotates and reverses seat assignments across the supplied models, and reports the tested schedule in `fair_schedule`:
 

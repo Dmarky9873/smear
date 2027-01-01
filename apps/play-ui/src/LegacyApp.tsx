@@ -5,7 +5,6 @@ import {
   useRef,
   useState,
   type FormEvent,
-  type ReactNode,
   type TouchEvent,
 } from "react";
 
@@ -20,7 +19,7 @@ import {
   type ReadyBot,
 } from "@smear/web-core";
 
-import { BrandLogo, PageHeader, SiteFooter } from "./components/chrome";
+import { SiteFooter } from "./components/chrome";
 import {
   GameTableSurface,
   createGameTableViewModel,
@@ -29,6 +28,7 @@ import { TableSetupPreview } from "./components/setup";
 
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL ?? "http://127.0.0.1:8000";
+const DEFAULT_BOT_ID = "shmir";
 const DEFAULT_TEAMS_INPUT = "You, North\nEast, West";
 const DEFAULT_TEAM_SELECTIONS = [
   [0, 1],
@@ -36,44 +36,6 @@ const DEFAULT_TEAM_SELECTIONS = [
 ];
 const MOBILE_TABLE_QUERY = "(max-width: 1080px)";
 const LOBBY_TOKEN_STORAGE_PREFIX = "smear-lobby-player-token:";
-
-type AppView =
-  | "home"
-  | "play"
-  | "learn"
-  | "learn/practice"
-  | "learn/tutorial"
-  | "donate";
-type PlayMode = "menu" | "bots" | "host" | "join" | "lobby";
-
-function viewFromHash(hash: string): AppView {
-  const route = hash.split("?")[0];
-
-  if (route === "#play") {
-    return "play";
-  }
-  if (route === "#learn") {
-    return "learn";
-  }
-  if (route === "#learn/practice") {
-    return "learn/practice";
-  }
-  if (route === "#learn/tutorial") {
-    return "learn/tutorial";
-  }
-  if (route === "#donate") {
-    return "donate";
-  }
-  return "home";
-}
-
-function setHashView(view: AppView) {
-  const nextHash = view === "home" ? "" : `#${view}`;
-  if (window.location.hash === nextHash) {
-    return;
-  }
-  window.location.hash = nextHash;
-}
 
 function getMobileTableMode(): boolean {
   if (typeof window === "undefined") {
@@ -198,15 +160,9 @@ function buildTeamsInputFromSelections(
 type PageNavigationProps = {
   onNavigateHome: () => void;
   onNavigatePlay: () => void;
-  onNavigateLearn: () => void;
-  onNavigateDonate: () => void;
 };
 
-function PlayBotsPage({
-  onNavigateHome,
-  onNavigateLearn,
-  onNavigateDonate,
-}: PageNavigationProps) {
+function PlayBotsPage({ onNavigateHome }: PageNavigationProps) {
   const [sessionId] = useState(() =>
     loadOrCreateSessionId("smear-play-session-id"),
   );
@@ -256,7 +212,7 @@ function PlayBotsPage({
     botAutomationEnabled: true,
     initialBotActionDelayMs: 700,
     initialNumPlayers: 4,
-    initialPlayerBots: [null, "greedy", "greedy", "greedy"],
+    initialPlayerBots: [null, DEFAULT_BOT_ID, DEFAULT_BOT_ID, DEFAULT_BOT_ID],
     initialPlayerNames: ["You", "North", "East", "West"],
     initialTeamsInput: DEFAULT_TEAMS_INPUT,
     sessionId,
@@ -453,9 +409,13 @@ function PlayBotsPage({
     const started = await handleStartTable();
     if (started) {
       setSetupSidebarOpen(false);
-      window.requestAnimationFrame(() => {
-        gameAreaRef.current?.scrollIntoView({ block: "start" });
-      });
+      // The mobile table fills the viewport. Scrolling before its body lock
+      // takes effect can leave the table offset by the setup page's padding.
+      if (!isMobileTable) {
+        window.requestAnimationFrame(() => {
+          gameAreaRef.current?.scrollIntoView({ block: "start" });
+        });
+      }
     }
   }
 
@@ -729,6 +689,7 @@ function PlayBotsPage({
       id="main-content"
       className={[
         "public-shell",
+        "bot-shell",
         state ? "public-shell--active-game" : "",
         useMobileGameLayout ? "public-shell--mobile-game" : "",
         useMobileGameLayout && isRoundTerminal
@@ -740,34 +701,12 @@ function PlayBotsPage({
     >
       <section className="hero-card">
         <div className="hero-card__branding">
-          <BrandLogo className="brand-logo--badge" />
           <div>
-            <span className="eyebrow">Play with bots</span>
-            <h1>Smear</h1>
+            <span className="eyebrow">Table setup</span>
+            <h1>Play with bots</h1>
           </div>
         </div>
-        <div className="top-actions">
-          <button
-            type="button"
-            className="ghost-button"
-            onClick={onNavigateHome}
-          >
-            Home
-          </button>
-          <button
-            type="button"
-            className="ghost-button"
-            onClick={onNavigateLearn}
-          >
-            Learn
-          </button>
-          <button
-            type="button"
-            className="ghost-button"
-            onClick={onNavigateDonate}
-          >
-            Donate
-          </button>
+        <div>
           <button
             type="button"
             className="help-button"
@@ -798,8 +737,8 @@ function PlayBotsPage({
           </div>
           <div className="help-panel__grid">
             <p>
-              Set the players and teams on the left, then start a new game when
-              every team seat is assigned.
+              Select a controller for each seat. Leave your own set to Human.
+              If you play with teams, assign every seat before starting.
             </p>
             <p>
               When it is your turn, playable cards are active. Cards that cannot
@@ -983,77 +922,47 @@ function PlayBotsPage({
   );
 }
 
-type PlayPageProps = PageNavigationProps;
+const TABLE_OPTIONS = [
+  { mode: "bots", suit: "♠", title: "Play with bots", detail: "Play against Shmir or pick a different bot for each seat." },
+  { mode: "host", suit: "♥", title: "Start a lobby", detail: "Set up a private table and share a code with friends." },
+  { mode: "join", suit: "♣", title: "Enter lobby code", detail: "Use a friend’s code to join their table." },
+];
 
-type PlayModeMenuProps = PageNavigationProps & {
-  onChooseBots: () => void;
-  onChooseHost: () => void;
-  onChooseJoin: () => void;
-};
-
-function PlayModeMenu({
-  onNavigateHome,
-  onNavigateLearn,
-  onNavigateDonate,
-  onChooseBots,
-  onChooseHost,
-  onChooseJoin,
-}: PlayModeMenuProps) {
+function PlayModeMenu() {
   return (
     <main id="main-content" className="public-shell landing-shell">
       <section className="hero-card">
         <div className="hero-card__branding">
-          <BrandLogo className="brand-logo--badge" />
           <div>
-            <span className="eyebrow">Play</span>
+            <span className="eyebrow">Play Smear</span>
             <h1>Choose a table</h1>
           </div>
         </div>
-        <div className="top-actions">
-          <button type="button" className="ghost-button" onClick={onNavigateHome}>
-            Home
-          </button>
-          <button type="button" className="ghost-button" onClick={onNavigateLearn}>
-            Learn
-          </button>
-          <button type="button" className="ghost-button" onClick={onNavigateDonate}>
-            Donate
-          </button>
-        </div>
       </section>
-
       <section className="landing-choice-grid" aria-label="Play options">
-        <button type="button" className="landing-choice" onClick={onChooseBots}>
-          <span>Play with bots</span>
-          <strong>Start or continue a local table against computer players.</strong>
-        </button>
-        <button type="button" className="landing-choice" onClick={onChooseHost}>
-          <span>Start a lobby</span>
-          <strong>Create a lobby code, fill the seats, then start a real table.</strong>
-        </button>
-        <button type="button" className="landing-choice" onClick={onChooseJoin}>
-          <span>Enter lobby code</span>
-          <strong>Join a friend’s table from this device.</strong>
-        </button>
+        {TABLE_OPTIONS.map(({ mode, suit, title, detail }) => (
+          <button
+            key={mode}
+            type="button"
+            className="landing-choice"
+            onClick={() => { window.location.hash = "#play?mode=" + mode; }}
+          >
+            <span aria-hidden="true" className="choice-suit">{suit}</span>
+            <span className="choice-copy">
+              <strong>{title}</strong>
+              <span>{detail}</span>
+            </span>
+          </button>
+        ))}
       </section>
-
       <SiteFooter />
     </main>
   );
 }
 
-type HostLobbyPageProps = PageNavigationProps & {
-  onBackToPlayMenu: () => void;
-  onOpenLobby: (lobby: LobbyState) => void;
-};
+type LobbySetupProps = { onOpenLobby: (lobby: LobbyState) => void };
 
-function HostLobbyPage({
-  onBackToPlayMenu,
-  onNavigateHome,
-  onNavigateLearn,
-  onNavigateDonate,
-  onOpenLobby,
-}: HostLobbyPageProps) {
+function HostLobbyPage({ onOpenLobby }: LobbySetupProps) {
   const client = useMemo(
     () => createApiClient({ apiBaseUrl: API_BASE_URL, sessionId: null }),
     [],
@@ -1123,9 +1032,6 @@ function HostLobbyPage({
         teams: teamsEnabled ? teamSelections : null,
         host_seat_index: 0,
       });
-      if (lobby.you) {
-        saveLobbyPlayerToken(lobby.code, lobby.you.player_token);
-      }
       onOpenLobby(lobby);
     } catch (error) {
       setLobbyError(
@@ -1137,28 +1043,13 @@ function HostLobbyPage({
   }
 
   return (
-    <main id="main-content" className="public-shell lobby-shell">
+    <main id="main-content" className="public-shell lobby-shell host-shell">
       <section className="hero-card">
         <div className="hero-card__branding">
-          <BrandLogo className="brand-logo--badge" />
           <div>
             <span className="eyebrow">Start a lobby</span>
             <h1>Set up the table</h1>
           </div>
-        </div>
-        <div className="top-actions">
-          <button type="button" className="ghost-button" onClick={onBackToPlayMenu}>
-            Play
-          </button>
-          <button type="button" className="ghost-button" onClick={onNavigateHome}>
-            Home
-          </button>
-          <button type="button" className="ghost-button" onClick={onNavigateLearn}>
-            Learn
-          </button>
-          <button type="button" className="ghost-button" onClick={onNavigateDonate}>
-            Donate
-          </button>
         </div>
       </section>
 
@@ -1166,13 +1057,7 @@ function HostLobbyPage({
 
       <form className="lobby-setup-grid" onSubmit={handleCreateLobby}>
         <section className="control-card lobby-panel">
-          <div className="card-header">
-            <div>
-              <span className="eyebrow">Seats</span>
-              <h2>Lobby details</h2>
-            </div>
-          </div>
-
+          <h2>Lobby details</h2>
           <label className="field">
             <span>Your name</span>
             <input
@@ -1185,13 +1070,12 @@ function HostLobbyPage({
 
           <label className="field">
             <span>Seats</span>
-            <input
-              type="number"
-              min={3}
-              max={8}
+            <select
               value={numPlayers}
-              onChange={(event) => setNumPlayers(Number(event.target.value) || 3)}
-            />
+              onChange={(event) => setNumPlayers(Number(event.target.value))}
+            >
+              {[3, 4, 5, 6, 7, 8].map((count) => <option key={count}>{count}</option>)}
+            </select>
           </label>
 
           <label className="toggle-row">
@@ -1210,13 +1094,6 @@ function HostLobbyPage({
             teamSelections={teamsEnabled ? teamSelections : null}
           />
 
-          <button
-            type="submit"
-            className="cta-button"
-            disabled={isCreatingLobby || !teamsAreComplete}
-          >
-            {isCreatingLobby ? "Creating lobby" : "Create lobby"}
-          </button>
         </section>
 
         {teamsEnabled ? (
@@ -1295,6 +1172,13 @@ function HostLobbyPage({
             </div>
           </section>
         ) : null}
+        <button
+          type="submit"
+          className="cta-button"
+          disabled={isCreatingLobby || !teamsAreComplete}
+        >
+          {isCreatingLobby ? "Creating lobby" : "Create lobby"}
+        </button>
       </form>
 
       <SiteFooter />
@@ -1302,18 +1186,7 @@ function HostLobbyPage({
   );
 }
 
-type JoinLobbyPageProps = PageNavigationProps & {
-  onBackToPlayMenu: () => void;
-  onOpenLobby: (lobby: LobbyState) => void;
-};
-
-function JoinLobbyPage({
-  onBackToPlayMenu,
-  onNavigateHome,
-  onNavigateLearn,
-  onNavigateDonate,
-  onOpenLobby,
-}: JoinLobbyPageProps) {
+function JoinLobbyPage({ onOpenLobby }: LobbySetupProps) {
   const client = useMemo(
     () => createApiClient({ apiBaseUrl: API_BASE_URL, sessionId: null }),
     [],
@@ -1361,9 +1234,6 @@ function JoinLobbyPage({
         player_name: playerName,
         seat_index: seatIndex,
       });
-      if (lobby.you) {
-        saveLobbyPlayerToken(lobby.code, lobby.you.player_token);
-      }
       onOpenLobby(lobby);
     } catch (error) {
       setJoinError(
@@ -1375,28 +1245,13 @@ function JoinLobbyPage({
   }
 
   return (
-    <main id="main-content" className="public-shell lobby-shell">
+    <main id="main-content" className="public-shell lobby-shell join-shell">
       <section className="hero-card">
         <div className="hero-card__branding">
-          <BrandLogo className="brand-logo--badge" />
           <div>
             <span className="eyebrow">Enter lobby code</span>
             <h1>Join a table</h1>
           </div>
-        </div>
-        <div className="top-actions">
-          <button type="button" className="ghost-button" onClick={onBackToPlayMenu}>
-            Play
-          </button>
-          <button type="button" className="ghost-button" onClick={onNavigateHome}>
-            Home
-          </button>
-          <button type="button" className="ghost-button" onClick={onNavigateLearn}>
-            Learn
-          </button>
-          <button type="button" className="ghost-button" onClick={onNavigateDonate}>
-            Donate
-          </button>
         </div>
       </section>
 
@@ -1404,19 +1259,15 @@ function JoinLobbyPage({
 
       <section className="lobby-setup-grid">
         <form className="control-card lobby-panel" onSubmit={handleFindLobby}>
-          <div className="card-header">
-            <div>
-              <span className="eyebrow">Code</span>
-              <h2>Find lobby</h2>
-            </div>
-          </div>
-
+          <p>Enter the five-character code from your host, then choose an open seat.</p>
           <label className="field">
             <span>Lobby code</span>
             <input
               type="text"
               value={lobbyCode}
               autoCapitalize="characters"
+              spellCheck={false}
+              autoComplete="off"
               maxLength={16}
               onChange={(event) => {
                 setLobbyCode(normalizeLobbyCode(event.target.value));
@@ -1453,6 +1304,9 @@ function JoinLobbyPage({
               </div>
             </div>
 
+            {!playerName.trim() && foundLobby.status === "waiting" ? (
+              <p role="status">Enter your name above to select a seat.</p>
+            ) : null}
             {foundLobby.status !== "waiting" ? (
               <div className="empty-inline">This lobby has already started.</div>
             ) : (
@@ -1487,7 +1341,7 @@ function JoinLobbyPage({
   );
 }
 
-type MultiplayerLobbyPageProps = PageNavigationProps & {
+type MultiplayerLobbyPageProps = {
   initialLobby: LobbyState | null;
   lobbyCode: string;
   playerToken: string;
@@ -1499,9 +1353,6 @@ function MultiplayerLobbyPage({
   lobbyCode,
   playerToken,
   onBackToPlayMenu,
-  onNavigateHome,
-  onNavigateLearn,
-  onNavigateDonate,
 }: MultiplayerLobbyPageProps) {
   const client = useMemo(
     () => createApiClient({ apiBaseUrl: API_BASE_URL, sessionId: null }),
@@ -1688,6 +1539,7 @@ function MultiplayerLobbyPage({
       })
     : null;
   const defaultLobbyBotId =
+    availableBots.find((bot) => bot.id === DEFAULT_BOT_ID)?.id ??
     availableBots.find((bot) => bot.id === "greedy")?.id ??
     availableBots[0]?.id ??
     "";
@@ -1698,7 +1550,7 @@ function MultiplayerLobbyPage({
 
   async function handleCopyLobbyCode() {
     try {
-      await navigator.clipboard?.writeText(lobby?.code ?? lobbyCode);
+      await navigator.clipboard.writeText(lobby?.code ?? lobbyCode);
       setCodeCopied(true);
       window.setTimeout(() => setCodeCopied(false), 2400);
     } catch {
@@ -1763,25 +1615,10 @@ function MultiplayerLobbyPage({
     >
       <section className="hero-card">
         <div className="hero-card__branding">
-          <BrandLogo className="brand-logo--badge" />
           <div>
-            <span className="eyebrow">Lobby {lobby?.code ?? lobbyCode}</span>
+            <span className="eyebrow">Multiplayer</span>
             <h1>{state ? "Smear" : "Waiting room"}</h1>
           </div>
-        </div>
-        <div className="top-actions">
-          <button type="button" className="ghost-button" onClick={onBackToPlayMenu}>
-            Play
-          </button>
-          <button type="button" className="ghost-button" onClick={onNavigateHome}>
-            Home
-          </button>
-          <button type="button" className="ghost-button" onClick={onNavigateLearn}>
-            Learn
-          </button>
-          <button type="button" className="ghost-button" onClick={onNavigateDonate}>
-            Donate
-          </button>
         </div>
       </section>
 
@@ -1797,7 +1634,7 @@ function MultiplayerLobbyPage({
           <div className="control-card lobby-panel">
             <div className="card-header">
               <div>
-                <span className="eyebrow">Code</span>
+                <span className="eyebrow">Lobby code</span>
                 <h2 className="lobby-code">{lobby.code}</h2>
               </div>
               <button
@@ -1811,7 +1648,7 @@ function MultiplayerLobbyPage({
               </button>
             </div>
             <p className="lobby-copy-status" role="status" aria-live="polite">
-              {codeCopied ? "Lobby code copied. Send it to the people joining your table." : "Share this code with everyone joining your table."}
+              {codeCopied ? "Lobby code copied." : "Share this code with everyone joining your table."}
             </p>
             <div className="lobby-seat-list">
               {lobby.seats.map((seat) => (
@@ -1825,7 +1662,7 @@ function MultiplayerLobbyPage({
                     {seat.is_host ? <em>Host</em> : null}
                     {seat.is_bot ? <em>Bot</em> : null}
                   </div>
-                  {lobby.you?.is_host ? (
+                  {lobby.you?.is_host && (seat.is_bot || !seat.is_occupied) ? (
                     <div className="lobby-seat-controls">
                       {!seat.is_occupied ? (
                         <>
@@ -1884,11 +1721,12 @@ function MultiplayerLobbyPage({
 
           <aside className="control-card lobby-panel">
             <div>
-              <span className="eyebrow">Start</span>
+              <span className="eyebrow">{lobby.seats.filter((seat) => seat.is_occupied).length} of {lobby.seats.length} seats filled</span>
               <h2>{lobby.is_full ? "Ready to play" : "Waiting for seats"}</h2>
               <p className="help-copy">
-                Share the lobby code with the other players. The host can start
-                once every seat is filled.
+                {lobby.you?.is_host
+                  ? lobby.is_full ? "Everyone’s here. You can deal the first hand." : "Wait for friends to join or fill open seats with bots."
+                  : "The host can start the game once every seat is filled."}
               </p>
             </div>
             <button
@@ -1942,131 +1780,34 @@ function MultiplayerLobbyPage({
   );
 }
 
-function PlayPage(navigation: PlayPageProps) {
-  const [mode, setMode] = useState<PlayMode>("menu");
-  const [activeLobbyCode, setActiveLobbyCode] = useState<string | null>(null);
-  const [activePlayerToken, setActivePlayerToken] = useState<string | null>(null);
-  const [initialLobby, setInitialLobby] = useState<LobbyState | null>(null);
+type PlayPageProps = PageNavigationProps & { mode: string | null };
 
-  useEffect(() => {
+// The outer router keys this component by the hash. Only the current lobby
+// lives in memory, so player tokens never need to travel in a shared URL.
+export default function PlayPage({ mode, ...navigation }: PlayPageProps) {
+  const [lobby, setLobby] = useState<LobbyState | null>(null);
+
+  function handleOpenLobby(next: LobbyState) {
+    if (!next.you) return;
+    saveLobbyPlayerToken(next.code, next.you.player_token);
+    setLobby(next);
     window.scrollTo({ top: 0, left: 0 });
-  }, [mode]);
-
-  function handleOpenLobby(lobby: LobbyState) {
-    if (!lobby.you) {
-      return;
-    }
-    saveLobbyPlayerToken(lobby.code, lobby.you.player_token);
-    setActiveLobbyCode(lobby.code);
-    setActivePlayerToken(lobby.you.player_token);
-    setInitialLobby(lobby);
-    setMode("lobby");
   }
 
-  function handleBackToPlayMenu() {
-    setMode("menu");
-  }
-
-  if (mode === "bots") {
-    return <PlayBotsPage {...navigation} />;
-  }
-
-  if (mode === "host") {
-    return (
-      <HostLobbyPage
-        {...navigation}
-        onBackToPlayMenu={handleBackToPlayMenu}
-        onOpenLobby={handleOpenLobby}
-      />
-    );
-  }
-
-  if (mode === "join") {
-    return (
-      <JoinLobbyPage
-        {...navigation}
-        onBackToPlayMenu={handleBackToPlayMenu}
-        onOpenLobby={handleOpenLobby}
-      />
-    );
-  }
-
-  if (mode === "lobby" && activeLobbyCode && activePlayerToken) {
+  if (lobby?.you) {
     return (
       <MultiplayerLobbyPage
-        {...navigation}
-        initialLobby={initialLobby}
-        lobbyCode={activeLobbyCode}
-        playerToken={activePlayerToken}
-        onBackToPlayMenu={handleBackToPlayMenu}
+        initialLobby={lobby}
+        lobbyCode={lobby.code}
+        playerToken={lobby.you.player_token}
+        onBackToPlayMenu={navigation.onNavigatePlay}
       />
     );
   }
-
-  return (
-    <PlayModeMenu
-      {...navigation}
-      onChooseBots={() => setMode("bots")}
-      onChooseHost={() => setMode("host")}
-      onChooseJoin={() => setMode("join")}
-    />
-  );
-}
-
-export default function LegacyApp() {
-  const [view, setView] = useState<AppView>(() =>
-    typeof window === "undefined" ? "home" : viewFromHash(window.location.hash),
-  );
-
-  useEffect(() => {
-    function handleHashChange() {
-      setView(viewFromHash(window.location.hash));
-    }
-
-    window.addEventListener("hashchange", handleHashChange);
-    return () => {
-      window.removeEventListener("hashchange", handleHashChange);
-    };
-  }, []);
-
-  useEffect(() => {
-    window.scrollTo({ top: 0, left: 0 });
-  }, [view]);
-
-  const navigation = {
-    onNavigateHome: () => setHashView("home"),
-    onNavigatePlay: () => setHashView("play"),
-    onNavigateLearn: () => setHashView("learn"),
-    onNavigateDonate: () => setHashView("donate"),
-  };
-
-  let content: ReactNode;
-
-  content = view === "play" ? <PlayPage {...navigation} /> : null;
-
-  return (
-    <>
-      <PageHeader
-        activePage={view}
-        className="legacy-global-header"
-        onNavigateHome={navigation.onNavigateHome}
-        onNavigatePlay={navigation.onNavigatePlay}
-        onNavigateLearn={navigation.onNavigateLearn}
-        actions={
-          <a
-            className="legacy-support-link"
-            href="#donate"
-            aria-current={view === "donate" ? "page" : undefined}
-            onClick={(event) => {
-              event.preventDefault();
-              navigation.onNavigateDonate();
-            }}
-          >
-            Support
-          </a>
-        }
-      />
-      {content}
-    </>
-  );
+  if (mode === "bots") return <PlayBotsPage {...navigation} />;
+  if (mode === "host" || mode === "join") {
+    const SetupPage = mode === "host" ? HostLobbyPage : JoinLobbyPage;
+    return <SetupPage onOpenLobby={handleOpenLobby} />;
+  }
+  return <PlayModeMenu />;
 }

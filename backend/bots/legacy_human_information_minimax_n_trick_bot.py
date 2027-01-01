@@ -9,6 +9,7 @@ try:
         undo_trick_action_for_search,
     )
     from backend.models import Card, Play, RoundState, Team, TrickState
+    from .base import BotInformationAccess
     from .legacy_omniscient_minimax_n_trick_bot import (
         LegacyOmniscientMinimaxNTrickPlayer,
     )
@@ -18,6 +19,7 @@ except ImportError:
         undo_trick_action_for_search,
     )
     from models import Card, Play, RoundState, Team, TrickState
+    from .base import BotInformationAccess
     from .legacy_omniscient_minimax_n_trick_bot import (
         LegacyOmniscientMinimaxNTrickPlayer,
     )
@@ -28,6 +30,7 @@ class LegacyHumanInformationMinimaxNTrickPlayer(
 ):
     """Sampled hidden-information minimax over the next N completed tricks."""
 
+    information_access = BotInformationAccess.FAIR_INFORMATION
     DETERMINIZATION_SAMPLES = 12
     MIN_DETERMINIZATION_SAMPLES = 2
 

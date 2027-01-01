@@ -56,11 +56,11 @@ import {
   Sk,
   Sq,
 } from "@letele/playing-cards";
-import type { ComponentType, SVGProps } from "react";
+import type { ComponentType, ReactNode, SVGProps } from "react";
 
 import type { Card } from "../types";
 
-type PlayingCardProps = {
+export type PlayingCardProps = {
   card: Card;
   isTrump?: boolean;
   compact?: boolean;
@@ -187,14 +187,35 @@ function getCardSvg(card: Card): CardSvgComponent | null {
   return CARD_ASSETS[assetKey] ?? null;
 }
 
-export function PlayingCard({
+export function PlayingCard(props: PlayingCardProps) {
+  const CardSvg = getCardSvg(props.card);
+  return (
+    <CardFrame {...props}>
+      {CardSvg ? (
+        <CardSvg
+          className="playing-card__svg"
+          focusable="false"
+          style={{ width: "100%", height: "100%" }}
+        />
+      ) : (
+        <div className="playing-card__fallback">
+          <strong>{props.card.code}</strong>
+        </div>
+      )}
+    </CardFrame>
+  );
+}
+
+// Keep button behaviour and the accessible name independent of the deck artwork.
+export function CardFrame({
+  children,
   card,
   isTrump = false,
   compact = false,
   disabled = false,
   className = "",
   onClick,
-}: PlayingCardProps) {
+}: PlayingCardProps & { children: ReactNode }) {
   const combinedClassName = [
     "playing-card",
     isTrump ? "playing-card--trump" : "",
@@ -207,21 +228,9 @@ export function PlayingCard({
     .join(" ");
 
   const accessibleTitle = getCardTitle(card);
-  const CardSvg = getCardSvg(card);
-
   const content = (
     <div className="playing-card__art" aria-hidden="true">
-      {CardSvg ? (
-        <CardSvg
-          className="playing-card__svg"
-          focusable="false"
-          style={{ width: "100%", height: "100%" }}
-        />
-      ) : (
-        <div className="playing-card__fallback">
-          <strong>{card.code}</strong>
-        </div>
-      )}
+      {children}
     </div>
   );
 

@@ -1,80 +1,155 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { PlayingCard } from "../../components/PlayingCard";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import {
   createApiClient,
-  PlayingCard,
   sortCardsHighToLow,
-  type Card,
   type LearnAction,
   type LearnChallenge,
   type ReadyBot,
 } from "@smear/web-core";
 
-import { BrandLogo, SiteFooter } from "../../components/chrome";
+import { SiteFooter } from "../../components/chrome";
 import type { LearningNavigationProps } from "./types";
+import "./learn.css";
 
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL ?? "http://127.0.0.1:8000";
-const DEFAULT_LEARN_BOT_ID = "optimal-bot";
+const DEFAULT_LEARN_BOT_ID = "shmir";
+const SUITS: Record<string, string> = {
+  C: "Clubs",
+  D: "Diamonds",
+  H: "Hearts",
+  S: "Spades",
+};
+
+function describeChoice(action: LearnAction): string {
+  if (action.type === "bid") return `a bid of ${action.amount}`;
+  if (action.type === "pass") return "to pass";
+  if (action.card_code === "J1") return "joker 1";
+  if (action.card_code === "J2") return "joker 2";
+
+  const courts: Record<string, string> = { J: "jack", Q: "queen", K: "king", A: "ace" };
+  const rank = action.card_code.slice(0, -1);
+  const suit = SUITS[action.card_code.slice(-1)];
+  return `the ${courts[rank] ?? rank} of ${suit.toLowerCase()}`;
+}
 
 function getActionKey(action: LearnAction): string {
-  if (action.type === "bid") {
-    return `bid:${action.amount}`;
-  }
-  if (action.type === "play_card") {
-    return `play_card:${action.card_code}`;
-  }
+  if (action.type === "bid") return `bid:${action.amount}`;
+  if (action.type === "play_card") return `play_card:${action.card_code}`;
   return "pass";
 }
 
-function findCardByCode(cards: Card[], cardCode: string | undefined) {
-  if (!cardCode) {
-    return null;
-  }
-  return cards.find((card) => card.code === cardCode) ?? null;
+function PracticeTable({
+  challenge,
+  selectedAction,
+  onChoose,
+}: {
+  challenge: LearnChallenge;
+  selectedAction: LearnAction | null;
+  onChoose: (option: LearnAction) => void;
+}) {
+  const { auction, round, match } = challenge.state;
+  const actor = round.players.find((player) => player.name === challenge.actor_name);
+  const trick = round.current_trick;
+  const bidding = challenge.phase === "auction";
+  const selectedKey = selectedAction && getActionKey(selectedAction);
+  const auctionPrompt = auction.dealer_name === challenge.actor_name
+    ? "You’re the dealer. This is the last bid."
+    : `${auction.dealer_name} is the dealer and bids last.`;
+
+  return (
+    <>
+      <dl className="practice-score">
+        <div>
+          <dt>Round</dt>
+          <dd>{match.round_number}</dd>
+        </div>
+        <div>
+          <dt>High bid</dt>
+          <dd>
+            {auction.current_high_bid === null
+              ? "None"
+              : `${auction.current_high_bid} by ${auction.highest_bidder_name}`}
+          </dd>
+        </div>
+        <div>
+          <dt>Trump</dt>
+          <dd>{round.trump ? SUITS[round.trump] : "Undecided"}</dd>
+        </div>
+      </dl>
+      <div>
+        <h2>{bidding ? "What would you bid?" : "Which card would you play?"}</h2>
+        <p>{bidding ? auctionPrompt : challenge.prompt}</p>
+      </div>
+      {!bidding && trick.plays.length > 0 ? (
+        <section aria-label="Current trick" className="learn-trick-row">
+          {trick.plays.map(({ player_name, card }) => (
+            <div key={card.code} className="learn-trick-play">
+              <PlayingCard card={card} compact isTrump={card.is_joker || card.suit === round.trump} />
+              <span>{player_name}</span>
+            </div>
+          ))}
+        </section>
+      ) : null}
+
+      <section aria-label="Your hand" className="practice-hand">
+        {actor && sortCardsHighToLow(actor.cards).map((card) => {
+          const option = challenge.options.find(
+            (action) => action.type === "play_card" && action.card_code === card.code,
+          );
+          const chosen = option && selectedKey === getActionKey(option);
+          return (
+            <PlayingCard
+              key={card.code}
+              card={card}
+              compact
+              isTrump={card.is_joker || card.suit === round.trump}
+              className={option ? `learn-option${chosen ? " is-selected" : ""}` : ""}
+              disabled={!bidding && (!option || Boolean(selectedAction))}
+              onClick={option ? () => onChoose(option) : undefined}
+            />
+          );
+        })}
+      </section>
+
+      {bidding ? (
+        <div className="learn-option-grid">
+          {challenge.options.map((option) => {
+            const key = getActionKey(option);
+            return (
+              <button
+                key={key}
+                type="button"
+                className={`learn-option${selectedKey === key ? " is-selected" : ""}`}
+                onClick={() => onChoose(option)}
+                disabled={Boolean(selectedAction)}
+              >
+                {option.label}
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+    </>
+  );
 }
 
-export function PracticePage({
-  onNavigateHome,
-  onNavigatePlay,
-  onNavigateLearn,
-  onNavigateDonate,
-}: LearningNavigationProps) {
+export function PracticePage(navigation: LearningNavigationProps) {
   const client = useMemo(
     () => createApiClient({ apiBaseUrl: API_BASE_URL, sessionId: null }),
     [],
   );
   const [challenge, setChallenge] = useState<LearnChallenge | null>(null);
-  const [selectedAction, setSelectedAction] = useState<LearnAction | null>(
-    null,
-  );
+  const [selectedAction, setSelectedAction] = useState<LearnAction | null>(null);
   const [availableLearnBots, setAvailableLearnBots] = useState<ReadyBot[]>([]);
-  const [selectedLearnBotId, setSelectedLearnBotId] =
-    useState(DEFAULT_LEARN_BOT_ID);
-  const [isLoadingChallenge, setIsLoadingChallenge] = useState(true);
+  const [selectedLearnBotId, setSelectedLearnBotId] = useState(DEFAULT_LEARN_BOT_ID);
+  const [dealNumber, setDealNumber] = useState(0);
   const [learnError, setLearnError] = useState<string | null>(null);
   const [botLoadError, setBotLoadError] = useState<string | null>(null);
-
-  const loadChallenge = useCallback(async () => {
-    setIsLoadingChallenge(true);
-    setLearnError(null);
-    setSelectedAction(null);
-    try {
-      const nextChallenge = await client.fetchLearnChallenge(
-        undefined,
-        selectedLearnBotId,
-      );
-      setChallenge(nextChallenge);
-    } catch (error) {
-      setLearnError(
-        error instanceof Error
-          ? error.message
-          : "Could not load a learning position.",
-      );
-    } finally {
-      setIsLoadingChallenge(false);
-    }
-  }, [client, selectedLearnBotId]);
+  const table = useRef<HTMLElement>(null);
+  const result = useRef<HTMLElement>(null);
 
   useEffect(() => {
     let isActive = true;
@@ -83,9 +158,7 @@ export function PracticePage({
       setBotLoadError(null);
       try {
         const response = await client.fetchBots();
-        if (!isActive) {
-          return;
-        }
+        if (!isActive) return;
         setAvailableLearnBots(response.bots);
         if (response.bots.length > 0) {
           setSelectedLearnBotId((currentBotId) =>
@@ -95,332 +168,167 @@ export function PracticePage({
           );
         }
       } catch (error) {
-        if (!isActive) {
-          return;
-        }
-        setBotLoadError(
-          error instanceof Error ? error.message : "Could not load bots.",
-        );
+        if (!isActive) return;
+        setBotLoadError(error instanceof Error ? error.message : "Could not load bots.");
       }
     }
 
     void loadBots();
-
     return () => {
       isActive = false;
     };
   }, [client]);
 
   useEffect(() => {
-    void loadChallenge();
-  }, [loadChallenge]);
+    // A slow response from an earlier teacher must not replace the current hand.
+    let isActive = true;
+    setLearnError(null);
+    setSelectedAction(null);
+    setChallenge(null);
+    client.fetchLearnChallenge(undefined, selectedLearnBotId).then(
+      (nextChallenge) => {
+        if (isActive) setChallenge(nextChallenge);
+      },
+      (error) => {
+        if (isActive) {
+          setLearnError(error instanceof Error ? error.message : "Could not load a position.");
+        }
+      },
+    );
+    return () => {
+      isActive = false;
+    };
+  }, [client, selectedLearnBotId, dealNumber]);
 
-  const actor = challenge
-    ? (challenge.state.round.players.find(
-        (player) => player.name === challenge.actor_name,
-      ) ?? null)
-    : null;
-  const selectedKey = selectedAction ? getActionKey(selectedAction) : null;
-  const bestKey = challenge ? getActionKey(challenge.best_action) : null;
-  const selectedMatchesBest =
-    selectedKey !== null && bestKey !== null && selectedKey === bestKey;
-  const currentTrick = challenge?.state.round.current_trick ?? null;
-  const learnBotOptions =
-    availableLearnBots.length > 0
-      ? availableLearnBots
-      : [
-          {
-            id: DEFAULT_LEARN_BOT_ID,
-            label: challenge?.best_bot_label ?? "Optimal Bot",
-            description: "Adaptive hidden-information minimax.",
-          },
-        ];
-  const selectedLearnBot =
-    learnBotOptions.find((bot) => bot.id === selectedLearnBotId) ?? null;
+  useEffect(() => {
+    if (selectedAction) {
+      result.current?.focus({ preventScroll: true });
+      result.current?.scrollIntoView({ block: "nearest" });
+    }
+  }, [selectedAction]);
+
+  function dealNext() {
+    setDealNumber((number) => number + 1);
+    table.current?.focus({ preventScroll: true });
+    window.scrollTo({ top: 0, left: 0 });
+  }
+
+  const isLoading = !challenge && !learnError;
+  const selectedMatchesBest = selectedAction && challenge &&
+    getActionKey(selectedAction) === getActionKey(challenge.best_action);
+  const learnBotOptions = availableLearnBots.length > 0
+    ? availableLearnBots
+    : [{
+        id: DEFAULT_LEARN_BOT_ID,
+        label: "Shmir",
+        description: "",
+      }];
+  const selectedLearnBot = learnBotOptions.find((bot) => bot.id === selectedLearnBotId);
 
   return (
     <main id="main-content" className="public-shell learn-shell">
       <section className="hero-card">
         <div className="hero-card__branding">
-          <BrandLogo className="brand-logo--badge" />
           <div>
-            <span className="eyebrow">Learn / Practice</span>
-            <h1>Practice a position</h1>
+            <span className="eyebrow">Learn</span>
+            <h1>Practice a hand</h1>
           </div>
         </div>
-        <div className="top-actions">
-          <button
-            type="button"
-            className="ghost-button"
-            onClick={onNavigateLearn}
-          >
-            Learn
-          </button>
-          <button
-            type="button"
-            className="ghost-button"
-            onClick={onNavigateHome}
-          >
-            Home
-          </button>
-          <button
-            type="button"
-            className="ghost-button"
-            onClick={onNavigatePlay}
-          >
-            Play
-          </button>
-          <button
-            type="button"
-            className="ghost-button"
-            onClick={onNavigateDonate}
-          >
-            Donate
-          </button>
-        </div>
+        <button type="button" className="ghost-button" onClick={dealNext} disabled={isLoading}>
+          New position
+        </button>
       </section>
 
-      {learnError ? (
-        <div className="banner banner--error" role="alert">{learnError}</div>
-      ) : null}
-
       <section className="learn-layout">
-        <div className="learn-position">
-          <div className="card-header">
-            <div>
-              <span className="eyebrow">
-                {challenge?.phase === "auction" ? "Auction" : "Card play"}
-              </span>
-              <h2>
-                {isLoadingChallenge
-                  ? "Loading a position"
-                  : (challenge?.prompt ?? "No position loaded")}
-              </h2>
+        <section
+          className="learn-position"
+          ref={table}
+          tabIndex={-1}
+          aria-label="Practice table"
+          aria-busy={isLoading}
+        >
+          {learnError ? (
+            <div role="alert">
+              <h2>Couldn’t deal this hand</h2>
+              <p>{learnError}</p>
+              <button type="button" className="ghost-button" onClick={dealNext}>
+                Try again
+              </button>
             </div>
-            <button
-              type="button"
-              className="ghost-button"
-              onClick={() => {
-                void loadChallenge();
-              }}
-              disabled={isLoadingChallenge}
-            >
-              New position
-            </button>
-          </div>
-
-          {challenge ? (
-            <>
-              <section className="status-row learn-status-row">
-                <div className="status-pill">
-                  <span>Trump</span>
-                  <strong>{challenge.state.round.trump ?? "-"}</strong>
-                </div>
-                <div className="status-pill">
-                  <span>High bid</span>
-                  <strong>
-                    {challenge.state.auction.current_high_bid ?? "-"}
-                  </strong>
-                </div>
-                <div className="status-pill">
-                  <span>High bidder</span>
-                  <strong>
-                    {challenge.state.auction.highest_bidder_name ?? "-"}
-                  </strong>
-                </div>
-                <div className="status-pill">
-                  <span>Round</span>
-                  <strong>{challenge.state.match.round_number}</strong>
-                </div>
-              </section>
-
-              <section className="learn-table">
-                <div className="learn-table__header">
-                  <span>Current trick</span>
-                  <strong>{currentTrick?.leader_name ?? "-"}</strong>
-                </div>
-                <div className="learn-trick-row">
-                  {currentTrick && currentTrick.plays.length > 0 ? (
-                    currentTrick.plays.map((play, index) => (
-                      <div
-                        key={`${play.player_name}-${play.card.code}-${index}`}
-                        className="learn-trick-play"
-                      >
-                        <span>{play.player_name}</span>
-                        <PlayingCard
-                          card={play.card}
-                          compact
-                          isTrump={
-                            play.card.is_joker ||
-                            play.card.suit === challenge.state.round.trump
-                          }
-                        />
-                      </div>
-                    ))
-                  ) : (
-                    <div className="empty-inline">
-                      No cards have been played to this trick.
-                    </div>
-                  )}
-                </div>
-              </section>
-
-              <section className="learn-hand">
-                <div>
-                  <span className="eyebrow">Your hand</span>
-                  <h2>{actor?.name ?? challenge.actor_name}</h2>
-                </div>
-                <div className="hand-grid">
-                  {actor ? (
-                    sortCardsHighToLow(actor.cards).map((card) => (
-                      <PlayingCard
-                        key={card.code}
-                        card={card}
-                        compact
-                        isTrump={
-                          card.is_joker ||
-                          card.suit === challenge.state.round.trump
-                        }
-                        disabled={
-                          challenge.phase === "play" &&
-                          !challenge.options.some(
-                            (option) =>
-                              option.type === "play_card" &&
-                              option.card_code === card.code,
-                          )
-                        }
-                      />
-                    ))
-                  ) : (
-                    <span className="empty-inline">Hand unavailable.</span>
-                  )}
-                </div>
-              </section>
-            </>
+          ) : challenge ? (
+            <PracticeTable
+              challenge={challenge}
+              selectedAction={selectedAction}
+              onChoose={setSelectedAction}
+            />
           ) : (
-            <div className="empty-state-card">
-              <span className="eyebrow">Practice</span>
-              <h2>
-                {isLoadingChallenge
-                  ? "Finding a position."
-                  : "Try loading a new position."}
-              </h2>
-            </div>
+            <div role="status">Dealing a hand…</div>
           )}
-        </div>
+        </section>
 
         <aside className="learn-actions">
-          <div>
-            <span className="eyebrow">Choose</span>
-            <h2>Your options</h2>
-          </div>
-
           <label className="field learn-bot-field">
-            <span>Learning from</span>
+            <span className="eyebrow">Learning from</span>
             <select
               value={selectedLearnBotId}
               onChange={(event) => {
                 setSelectedLearnBotId(event.target.value);
+                table.current?.scrollIntoView({ block: "nearest" });
               }}
-              disabled={isLoadingChallenge && availableLearnBots.length === 0}
+              disabled={availableLearnBots.length === 0}
             >
               {learnBotOptions.map((bot) => (
-                <option key={bot.id} value={bot.id}>
-                  {bot.label}
-                </option>
+                <option key={bot.id} value={bot.id}>{bot.label}</option>
               ))}
             </select>
           </label>
 
           {selectedLearnBot ? (
-            <p className="learn-bot-detail">{selectedLearnBot.description}</p>
+            <p className="learn-bot-detail">
+              {selectedLearnBot.id === DEFAULT_LEARN_BOT_ID
+                ? "Shmir tries possible deals and plays out the round using only what a player can see."
+                : selectedLearnBot.description}
+            </p>
           ) : null}
 
-          {botLoadError ? (
-            <div className="empty-inline">{botLoadError}</div>
-          ) : null}
-
-          {challenge ? (
-            <div className="learn-option-grid">
-              {challenge.options.map((option) => {
-                const optionKey = getActionKey(option);
-                const optionCard =
-                  option.type === "play_card"
-                    ? findCardByCode(actor?.cards ?? [], option.card_code)
-                    : null;
-
-                return (
-                  <button
-                    key={optionKey}
-                    type="button"
-                    className={[
-                      "learn-option",
-                      selectedKey === optionKey ? "is-selected" : "",
-                      selectedAction && bestKey === optionKey ? "is-best" : "",
-                    ]
-                      .filter(Boolean)
-                      .join(" ")}
-                    onClick={() => setSelectedAction(option)}
-                    disabled={Boolean(selectedAction)}
-                  >
-                    {optionCard ? (
-                      <PlayingCard
-                        card={optionCard}
-                        compact
-                        isTrump={
-                          optionCard.is_joker ||
-                          optionCard.suit === challenge.state.round.trump
-                        }
-                      />
-                    ) : null}
-                    <span>{option.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="empty-inline">
-              Options will appear after the position loads.
-            </div>
-          )}
+          {botLoadError ? <p role="alert">{botLoadError}</p> : null}
 
           {challenge && selectedAction ? (
             <section
-              className={[
-                "learn-result",
-                selectedMatchesBest ? "learn-result--match" : "",
-              ]
-                .filter(Boolean)
-                .join(" ")}
+              ref={result}
+              tabIndex={-1}
+              className="learn-result"
               aria-live="polite"
+              aria-labelledby="learn-result-title"
             >
-              <span className="eyebrow">Best bot</span>
-              <h2>
+              <h2 id="learn-result-title">
                 {selectedMatchesBest ? "Same choice" : "Different choice"}
               </h2>
               <p>
-                You chose <strong>{selectedAction.label}</strong>.{" "}
+                You chose <strong>{describeChoice(selectedAction)}</strong>.{" "}
                 {challenge.best_bot_label} would choose{" "}
-                <strong>{challenge.best_action.label}</strong>.
+                <strong>{describeChoice(challenge.best_action)}</strong>.
               </p>
               <p className="learn-result__explanation">
                 {challenge.best_action_explanation}
               </p>
-              <button
-                type="button"
-                className="cta-button"
-                onClick={() => {
-                  void loadChallenge();
-                }}
-              >
+              <button type="button" className="cta-button" onClick={dealNext}>
                 Next position
               </button>
             </section>
+          ) : challenge ? (
+            <div className="learn-result">
+              <h2>Your turn</h2>
+              <p>
+                {challenge.phase === "auction" ? "Choose a bid" : "Choose a card from your hand"}{" "}
+                to see what {challenge.best_bot_label} would do and why.
+              </p>
+            </div>
           ) : null}
         </aside>
       </section>
 
-      <SiteFooter />
+      <SiteFooter {...navigation} />
     </main>
   );
 }

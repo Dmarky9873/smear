@@ -26,7 +26,7 @@ export function navigateWithFallback(
   event: MouseEvent<HTMLAnchorElement>,
   onNavigate?: () => void,
 ) {
-  if (!onNavigate) {
+  if (!onNavigate || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
     return;
   }
 

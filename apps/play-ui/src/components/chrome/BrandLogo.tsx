@@ -5,14 +5,14 @@ export type BrandLogoVariant = "badge" | "wordmark";
 export type BrandLogoProps = {
   className?: string;
   variant?: BrandLogoVariant;
-  tagline?: string;
+  onPaper?: boolean;
   loading?: "eager" | "lazy";
 };
 
 export function BrandLogo({
   className = "",
   variant = "badge",
-  tagline = "The family card table",
+  onPaper = false,
   loading = "eager",
 }: BrandLogoProps) {
   const classNames = [
@@ -27,11 +27,11 @@ export function BrandLogo({
     <span
       className={classNames}
       role="img"
-      aria-label={variant === "wordmark" ? `Smear — ${tagline}` : "Smear"}
+      aria-label="Smear"
     >
       <img
         className="smear-brand__badge"
-        src="/logo.svg"
+        src={onPaper ? "/mark.svg" : "/logo.svg"}
         alt=""
         aria-hidden="true"
         decoding="async"
@@ -40,7 +40,6 @@ export function BrandLogo({
       {variant === "wordmark" ? (
         <span className="smear-brand__wordmark" aria-hidden="true">
           <span className="smear-brand__name">Smear</span>
-          <span className="smear-brand__tagline">{tagline}</span>
         </span>
       ) : null}
     </span>

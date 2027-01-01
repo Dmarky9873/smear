@@ -1,179 +1,112 @@
+import { CardFace } from "../components/CardFace";
 import {
   PageHeader,
   SiteFooter,
   type PublicNavigationHandlers,
 } from "../components/chrome";
+import { navigateWithFallback } from "../components/chrome/navigation";
 
 import "./landing-page.css";
 
 type LandingPageProps = Required<PublicNavigationHandlers>;
 
-function ActionLink({
-  children,
-  className = "",
-  description,
-  eyebrow,
-  href,
-  onClick,
-}: {
-  children: string;
-  className?: string;
-  description: string;
-  eyebrow: string;
-  href: string;
-  onClick: () => void;
-}) {
+function Deal() {
   return (
-    <a
-      className={["home-choice", className].filter(Boolean).join(" ")}
-      href={href}
-      onClick={(event) => {
-        event.preventDefault();
-        onClick();
-      }}
-    >
-      <span className="home-choice__eyebrow">{eyebrow}</span>
-      <strong>{children}</strong>
-      <span>{description}</span>
-      <span className="home-choice__arrow" aria-hidden="true">
-        →
-      </span>
-    </a>
-  );
-}
-
-function TabletopPreview() {
-  return (
-    <div className="home-tabletop" aria-hidden="true">
-      <div className="home-tabletop__felt">
-        <span className="home-tabletop__player home-tabletop__player--top">N</span>
-        <span className="home-tabletop__player home-tabletop__player--left">W</span>
-        <span className="home-tabletop__player home-tabletop__player--right">E</span>
-        <span className="home-tabletop__player home-tabletop__player--you">You</span>
-        <div className="home-tabletop__trick">
-          <span className="home-mini-card home-mini-card--heart">A<span>♥</span></span>
-          <span className="home-mini-card home-mini-card--club">10<span>♣</span></span>
-          <span className="home-mini-card home-mini-card--diamond">J<span>♦</span></span>
-        </div>
-        <div className="home-tabletop__hand">
-          <span className="home-hand-card">♠</span>
-          <span className="home-hand-card">♦</span>
-          <span className="home-hand-card">♣</span>
-          <span className="home-hand-card">♥</span>
-          <span className="home-hand-card home-hand-card--joker">★</span>
-        </div>
-      </div>
-      <div className="home-tabletop__score">
-        <span><i /> Us <strong>12</strong></span>
-        <span><i /> Them <strong>9</strong></span>
-        <small>First to 21</small>
-      </div>
+    <div className="deal" aria-hidden="true">
+      <svg className="deal-flourish" viewBox="0 0 600 500" fill="currentColor">
+        <defs>
+          <path id="glint" d="M0-18C2-4 3-2 14 0 3 2 2 4 0 18-2 4-3 2-14 0-3-2-2-4 0-18Z" />
+        </defs>
+        <g fill="none" stroke="currentColor" strokeLinecap="round">
+          <path d="M111 111Q87 83 72 80M126 96l-11-31m26 27 3-15M508 101l16-24m-2 36 36-20m-27 34 16-1" strokeWidth="3.6" />
+          <path d="M38 320q25 76 101 122m-82-62q13 25 36 43m349 32q85-21 119-90m-20 11q12-17 17-34" strokeWidth="2" />
+        </g>
+        <use href="#glint" x="29" y="120" />
+        <use href="#glint" x="201" y="36" transform="translate(100 18) scale(.5)" />
+        <use href="#glint" x="464" y="48" />
+        <use href="#glint" x="576" y="293" />
+        <use href="#glint" x="244" y="463" />
+        <circle cx="219" cy="452" r="3" />
+        <circle cx="444" cy="61" r="3" />
+      </svg>
+      <CardFace suit="D" rank="J" className="deal-card deal-jack" />
+      <CardFace suit="S" rank="A" className="deal-card deal-ace" />
+      <CardFace suit="H" rank="K" className="deal-card deal-king" />
     </div>
   );
 }
 
+const paths = [
+  {
+    href: "#play?mode=bots",
+    icon: "bot",
+    title: "Play with bots",
+    text: "Take on Shmir or pick a different opponent for each seat.",
+  },
+  {
+    href: "#play?mode=host",
+    icon: "table",
+    title: "Host a table",
+    text: "Pick your teams and share a private code with friends.",
+  },
+  {
+    href: "#learn/practice",
+    icon: "cards",
+    title: "Practice a hand",
+    text: "Try a bid or play a card, then compare your move with Shmir’s.",
+  },
+];
+
 export function LandingPage(navigation: LandingPageProps) {
   return (
     <div className="home-page">
-      <PageHeader
-        activePage="home"
-        onNavigateHome={navigation.onNavigateHome}
-        onNavigatePlay={navigation.onNavigatePlay}
-        onNavigateLearn={navigation.onNavigateLearn}
-      />
-
-      <main id="main-content" className="home-main">
-        <section className="home-hero">
-          <div className="home-hero__copy">
-            <span className="home-kicker">
-              <span aria-hidden="true">♥</span> A prairie card game for everyone
-            </span>
-            <h1>Pull up a chair.<br />Let’s play Smear.</h1>
-            <p>
-              Bid bravely, call trump, and race to 21 with family, friends,
-              or a table full of friendly computer players.
-            </p>
-            <div className="home-hero__actions">
-              <a
-                className="home-primary-action"
-                href="#play"
-                onClick={(event) => {
-                  event.preventDefault();
-                  navigation.onNavigatePlay();
-                }}
-              >
-                Play now <span aria-hidden="true">→</span>
-              </a>
-              <a
-                className="home-secondary-action"
-                href="#learn"
-                onClick={(event) => {
-                  event.preventDefault();
-                  navigation.onNavigateLearn();
-                }}
-              >
-                New to Smear? Learn the rules
-              </a>
+      <PageHeader activePage="home" {...navigation} />
+      <main id="main-content">
+        <section className="invitation" aria-labelledby="invitation-heading">
+          <div className="invitation-inner">
+            <div className="invitation-copy">
+              <div className="invitation-suits" aria-hidden="true">
+                <span>♠</span><span>♥</span><span>♣</span><span>♦</span>
+              </div>
+              <h1 id="invitation-heading">
+                Pull up a chair.<br />
+                Play <span>Smear.</span>
+              </h1>
+              <p>
+                A prairie card game for 3–8 players. Bid, call trump,
+                and race to 21 with friends or bots.
+              </p>
+              <div className="invitation-links">
+                <a
+                  className="deal-link"
+                  href="#play"
+                  onClick={(event) => navigateWithFallback(event, navigation.onNavigatePlay)}
+                >
+                  Play now
+                </a>
+                <a className="rules-link" href="#learn/tutorial">
+                  <svg viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.7" fill="none" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M12 6C9 4 5 3.5 2 4v15q6-1 10 1.5Q16 18 22 19V4c-3-.5-7 0-10 2Zm0 0v14" />
+                  </svg>
+                  How to play
+                </a>
+              </div>
             </div>
-            <ul className="home-proof" aria-label="Game highlights">
-              <li><span aria-hidden="true">♣</span> 3–8 players</li>
-              <li><span aria-hidden="true">♦</span> Play solo or in teams</li>
-              <li><span aria-hidden="true">★</span> Learn as you go</li>
-            </ul>
-          </div>
-          <TabletopPreview />
-        </section>
-
-        <section className="home-paths" aria-labelledby="home-paths-heading">
-          <div className="home-section-heading">
-            <span className="home-kicker">Choose your table</span>
-            <h2 id="home-paths-heading">There’s room for every kind of player.</h2>
-          </div>
-          <div className="home-choice-grid">
-            <ActionLink
-              className="home-choice--play"
-              description="Set your seats and start a relaxed game against computer players."
-              eyebrow="Quickest start"
-              href="#play"
-              onClick={navigation.onNavigatePlay}
-            >
-              Play with bots
-            </ActionLink>
-            <ActionLink
-              className="home-choice--friends"
-              description="Create a room, share the short code, and gather everyone around."
-              eyebrow="Family table"
-              href="#play"
-              onClick={navigation.onNavigatePlay}
-            >
-              Host or join friends
-            </ActionLink>
-            <ActionLink
-              className="home-choice--learn"
-              description="Take the guided tutorial, then compare choices with the best bot."
-              eyebrow="First time?"
-              href="#learn"
-              onClick={navigation.onNavigateLearn}
-            >
-              Learn and practice
-            </ActionLink>
+            <Deal />
           </div>
         </section>
-
-        <section className="home-story">
-          <div className="home-story__pip" aria-hidden="true">♦</div>
-          <div>
-            <span className="home-kicker">A family game, brought online</span>
-            <h2>Small rules. Big table talk.</h2>
-          </div>
-          <p>
-            Smear is quick to learn and full of lively choices. The tutorial
-            teaches the house rules from the beginning, and every computer
-            opponent plays with the same hidden information a person would.
-          </p>
-        </section>
+        <nav className="table-paths" aria-label="Ways to play">
+          {paths.map(({ href, icon, title, text }) => (
+            <a key={href} href={href}>
+              <img src={`/${icon}.svg`} alt="" width="86" height="72" />
+              <div>
+                <h2>{title}</h2>
+                <p>{text}</p>
+              </div>
+            </a>
+          ))}
+        </nav>
       </main>
-
       <SiteFooter {...navigation} />
     </div>
   );

@@ -1,33 +1,59 @@
+/* Smear · design.md — paper, ink and baize */
+@font-face {
+  font-family: "Fraunces";
+  src: url("@fontsource-variable/fraunces/files/fraunces-latin-full-normal.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+
 :root {
-  --paper: #fff7e6;
-  --paper-deep: #f7e8c8;
-  --cream: #fffcf5;
+  --paper: #faf5e9;
+  --paper-deep: #f1e9d7;
+  --cream: #fffdf6;
   --cream-strong: #fff8e8;
-  --ink: #18332c;
-  --ink-soft: #52665f;
-  --ink-faint: #71827c;
-  --felt: #1f7a5c;
-  --felt-deep: #115441;
-  --felt-dark: #0c4033;
-  --mint: #bfe4d1;
-  --sunflower: #f6c84c;
-  --coral: #f47c6c;
-  --sky: #78bce8;
-  --violet: #b19ade;
-  --berry: #b83b46;
-  --white: #ffffff;
-  --line: rgba(24, 51, 44, 0.16);
-  --line-strong: rgba(24, 51, 44, 0.3);
-  --shadow-xs: 0 2px 0 rgba(24, 51, 44, 0.08);
-  --shadow-sm: 0 6px 18px rgba(57, 46, 25, 0.1);
-  --shadow-md: 0 18px 42px rgba(57, 46, 25, 0.14);
-  --shadow-card: 0 10px 18px rgba(7, 38, 30, 0.2);
-  --radius-sm: 12px;
-  --radius-md: 18px;
-  --radius-lg: 26px;
+  --ink: #102f29;
+  --ink-soft: #475e55;
+  --ink-faint: #596b63;
+  --felt: #16705b;
+  --felt-deep: #0c513e;
+  --felt-dark: #063e33;
+  --felt-shade: #072e28;
+  --felt-light: #115541;
+  --felt-copy: #e0ebdf;
+  --felt-line: rgb(255 249 226 / 23%);
+  --mint: #d9eadd;
+  --sunflower: #ffcd62;
+  --gold-light: #ffdb86;
+  --gold-ink: #966119;
+  --coral: #ff7964;
+  --sky: #94c4ce;
+  --violet: #b8afce;
+  --berry: #b3302a;
+  --white: #fff;
+  --line: rgb(16 47 41 / 18%);
+  --line-strong: rgb(16 47 41 / 35%);
+  --shadow-xs: 0 1px 2px rgb(24 51 44 / 6%);
+  --shadow-sm: 0 4px 12px rgb(57 46 25 / 6%);
+  --shadow-md: 0 12px 36px rgb(57 46 25 / 10%);
+  --shadow-card: 0 10px 18px rgb(7 38 30 / 20%);
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
   --radius-pill: 999px;
-  --font-display: "Fredoka", "Arial Rounded MT Bold", system-ui, sans-serif;
+  --font-display: "Fraunces", Georgia, serif;
   --font-body: "Nunito Sans", "Avenir Next", system-ui, sans-serif;
   --ease-bounce: cubic-bezier(0.2, 0.8, 0.2, 1.1);
   --ease-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --gutter: clamp(1.1rem, 5vw, 5rem);
+  --wrap: min(1200px, 100% - 2 * var(--gutter));
+}
+
+:root {
+  --card-paper: #fff4dc;
+  --card-ink: #152f2a;
+  --card-red: #bc2822;
+  --card-gold: #f4b841;
+  --deal-shadow: 0 2px 0 #c4bba3, 0 5px 7px rgb(10 20 10 / 23%), 0 20px 36px rgb(2 23 20 / 36%);
+  --baize: url("/grain.svg"), var(--felt-dark);
 }

@@ -187,24 +187,46 @@ class ScalarMLP:
                 f"expected {self.input_dim} features, got {len(features)}"
             )
 
-    def _forward(self, features: Sequence[float]) -> tuple[list[float], float]:
+    def _sparse_features(
+        self,
+        features: Sequence[float],
+    ) -> list[tuple[int, float]]:
         self._validate_features(features)
+        return [
+            (index, value)
+            for index, value in enumerate(features)
+            if value != 0.0
+        ]
+
+    def _forward_sparse(
+        self,
+        sparse_features: Sequence[tuple[int, float]],
+    ) -> tuple[list[float], float]:
         hidden: list[float] = []
+        tanh = math.tanh
         for row, bias in zip(self.weights1, self.biases1):
-            activation = bias + sum(weight * value for weight, value in zip(row, features))
-            hidden.append(math.tanh(activation))
-        score = self.bias2 + sum(
-            weight * activation
-            for weight, activation in zip(self.weights2, hidden)
-        )
-        return hidden, score
+            dot_product = 0.0
+            for input_index, feature_value in sparse_features:
+                dot_product += row[input_index] * feature_value
+            hidden.append(tanh(bias + dot_product))
+
+        output_dot_product = 0.0
+        for weight, activation in zip(self.weights2, hidden):
+            output_dot_product += weight * activation
+        return hidden, self.bias2 + output_dot_product
+
+    def _forward(self, features: Sequence[float]) -> tuple[list[float], float]:
+        return self._forward_sparse(self._sparse_features(features))
 
     def score(self, features: Sequence[float]) -> float:
         _, score = self._forward(features)
         return score
 
     def score_many(self, candidate_features: Iterable[Sequence[float]]) -> list[float]:
-        return [self.score(features) for features in candidate_features]
+        return [
+            self._forward_sparse(self._sparse_features(features))[1]
+            for features in candidate_features
+        ]
 
     def predict_index(self, candidate_features: list[Sequence[float]]) -> int:
         if not candidate_features:

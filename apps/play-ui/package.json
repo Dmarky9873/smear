@@ -13,7 +13,7 @@
     "test:e2e:update": "playwright test --update-snapshots"
   },
   "dependencies": {
-    "@fontsource/fredoka": "^5.3.0",
+    "@fontsource-variable/fraunces": "^6.0.4",
     "@fontsource/nunito-sans": "^5.3.0",
     "@letele/playing-cards": "^0.1.0",
     "react": "^18.3.1",

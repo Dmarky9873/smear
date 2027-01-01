@@ -1,7 +1,7 @@
+import { PlayingCard } from "../PlayingCard";
 import { useId, useMemo, type CSSProperties } from "react";
 
 import {
-  PlayingCard,
   type Card,
   type ScoreAward,
   type ScoreResult,
@@ -239,14 +239,22 @@ function SeatToken({
       </div>
       <div className="game-table-seat__copy">
         <strong title={seat.name}>
-          {seat.name}
-          {isViewer ? <span className="game-table-seat__you">You</span> : null}
+          {isViewer && seat.name !== "You" ? `${seat.name} (you)` : seat.name}
         </strong>
-        <span>{seat.controllerLabel}</span>
+        <span title={seat.controllerLabel}>{seat.controllerLabel}</span>
         <span className="game-table-seat__counts">
-          <span aria-label={`${seat.cardCount} cards`}>🂠 {seat.cardCount}</span>
-          <span aria-label={`${seat.capturedCount} captured cards`}>
-            ✓ {seat.capturedCount}
+          <span title="Cards in hand" aria-label={`${seat.cardCount} cards`}>
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <rect x="5" y="3" width="8" height="11" rx="1" />
+              <path d="M2 11V2a1 1 0 0 1 1-1h7" />
+            </svg>
+            {seat.cardCount}
+          </span>
+          <span title="Cards captured" aria-label={`${seat.capturedCount} captured cards`}>
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path d="m2 8 4 4 8-9" />
+            </svg>
+            {seat.capturedCount}
           </span>
         </span>
       </div>
@@ -271,9 +279,9 @@ function SeatToken({
           </span>
         ) : null}
       </div>
-      <span className="game-table-seat__team">
+      <span className="game-table-seat__team" title={identity.label}>
         <span aria-hidden="true">{identity.icon}</span>
-        {identity.label}
+        <span className="game-table-sr-only">{identity.label}</span>
       </span>
     </article>
   );
@@ -282,6 +290,22 @@ function SeatToken({
 function TrickCenter({ model }: { model: GameTableViewModel }) {
   const trick = model.visibleTrick;
   const isSettled = Boolean(trick?.is_terminal || trick?.winner_name);
+
+  if (model.phase === "auction") {
+    return (
+      <section className="game-table-trick" aria-label="Auction">
+        <div className="game-table-trick__auction">
+          <span aria-hidden="true">♣ ♦ ♥ ♠</span>
+          <strong>
+            {model.auction.currentHighBid === null
+              ? "Smear"
+              : `High bid ${model.auction.currentHighBid}`}
+          </strong>
+          <p>{model.auction.highestBidderName ?? "The winning bidder leads."}</p>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section
@@ -294,8 +318,7 @@ function TrickCenter({ model }: { model: GameTableViewModel }) {
       aria-label="Cards in the current trick"
     >
       <div className="game-table-trick__heading">
-        <span>{model.phase === "auction" ? "Opening table" : "Current trick"}</span>
-        {trick?.leader_name ? <strong>Led by {trick.leader_name}</strong> : null}
+        <strong>{trick?.leader_name ? `Led by ${trick.leader_name}` : "Current trick"}</strong>
       </div>
       {trick && trick.plays.length > 0 ? (
         <div className="game-table-trick__plays">
@@ -316,9 +339,7 @@ function TrickCenter({ model }: { model: GameTableViewModel }) {
         </div>
       ) : (
         <div className="game-table-trick__empty" aria-live="polite">
-          {model.phase === "auction"
-            ? "The winning bidder will lead."
-            : "Waiting for the lead card."}
+          Waiting for the lead card.
         </div>
       )}
       {trick?.winner_name ? (
@@ -379,14 +400,12 @@ function AuctionRail({
   return (
     <>
       <div className="game-table-action-rail__heading">
-        <span className="game-table-eyebrow">Your next action</span>
-        <h2>Make your bid</h2>
-        <p>
-          High bid: <strong>{model.auction.currentHighBid ?? "None"}</strong>
-          {model.auction.highestBidderName
-            ? ` · ${model.auction.highestBidderName}`
-            : ""}
-        </p>
+        <span className="game-table-eyebrow">Auction</span>
+        <h2>
+          {legalBids.size || model.legalActions.canPass
+            ? "Make your bid"
+            : "Watch the table"}
+        </h2>
       </div>
       <div className="game-table-bids" aria-label="Bid choices">
         {BID_OPTIONS.map((amount) => {
@@ -424,9 +443,8 @@ function AuctionRail({
           Pass
         </button>
       </div>
-      <div className="game-table-auction-history">
-        <strong>Auction</strong>
-        {recentHistory.length > 0 ? (
+      {recentHistory.length > 0 && (
+        <div className="game-table-auction-history">
           <ol aria-label="Auction history">
             {recentHistory.map((event, index) => (
               <li key={`${event.bidder_name}-${event.action}-${event.amount}-${index}`}>
@@ -435,10 +453,8 @@ function AuctionRail({
               </li>
             ))}
           </ol>
-        ) : (
-          <p>No bids yet.</p>
-        )}
-      </div>
+        </div>
+      )}
     </>
   );
 }
@@ -457,7 +473,9 @@ function PlayRail({
   return (
     <>
       <div className="game-table-action-rail__heading">
-        <span className="game-table-eyebrow">Your next action</span>
+        <span className="game-table-eyebrow">
+          {model.hand?.isActive ? "Your turn" : "Card play"}
+        </span>
         <h2>
           {showAdvance
             ? "Next trick"
@@ -467,9 +485,9 @@ function PlayRail({
         </h2>
         <p>
           {showAdvance
-            ? "The last trick is settled. Continue when you’re ready."
+            ? "Continue when you’re ready."
             : model.hand?.isActive
-              ? "Choose one of the lifted cards in your hand."
+              ? "Choose a highlighted card from your hand."
               : model.status}
         </p>
       </div>
@@ -485,7 +503,7 @@ function PlayRail({
           Continue
         </button>
       ) : null}
-      {recentTrick?.winner_name ? (
+      {recentTrick?.winner_name && !showAdvance ? (
         <div className="game-table-recent-result" aria-label="Most recent trick">
           <span>Last trick</span>
           <strong>✦ {recentTrick.winner_name}</strong>
@@ -575,15 +593,16 @@ function PlayerHand({
   }
 
   return (
-    <section className="game-table-hand" aria-labelledby={`${surfaceId}-hand-title`}>
+    <section
+      className="game-table-hand"
+      aria-labelledby={`${surfaceId}-hand-title`}
+      data-active={hand.isActive}
+    >
       <div className="game-table-hand__heading">
-        <div>
-          <span className="game-table-eyebrow">{hand.label ?? "Your hand"}</span>
-          <h2 id={`${surfaceId}-hand-title`}>{hand.ownerName}</h2>
-        </div>
+        <h2 id={`${surfaceId}-hand-title`}>{hand.label ?? "Your hand"}</h2>
         <p aria-live="polite">
           {hand.isActive
-            ? "Lifted cards are legal to play."
+            ? "Only highlighted cards can be played."
             : hand.disabledReason ?? "Wait for your turn."}
         </p>
       </div>
@@ -637,9 +656,9 @@ function PlayerHand({
                 isTrump={isTrumpCard(card, model.trump)}
                 disabled
               />
-              <span className="game-table-hand__lock" aria-hidden="true">
-                ×
-              </span>
+              {hand.isActive ? (
+                <span className="game-table-hand__lock" aria-hidden="true">×</span>
+              ) : null}
               <span className="game-table-sr-only" id={reasonId}>
                 {illegalReason}
               </span>
@@ -730,7 +749,7 @@ function HistorySurface({
                         />
                       ))
                     ) : (
-                      <span>Cards are hidden.</span>
+                      <span>{seat.capturedCount ? "Cards are hidden." : "No cards yet."}</span>
                     )}
                   </div>
                 </article>
@@ -960,7 +979,7 @@ export function GameTableSurface({
         >
           <span>Trump</span>
           <strong>
-            <b aria-hidden="true">{trump.icon}</b> {trump.name}
+            {model.trump ? <b aria-hidden="true">{trump.icon} </b> : null}{trump.name}
           </strong>
         </div>
         <div className="game-table-hud__status" role="status" aria-live="polite">

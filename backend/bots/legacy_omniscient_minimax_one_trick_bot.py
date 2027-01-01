@@ -16,7 +16,7 @@ try:
         TrickState,
         get_cards_value,
     )
-    from .base import BotPlayer
+    from .base import BotInformationAccess, BotPlayer
     from .greedy_bot import GreedyPlayer
 except ImportError:
     from engine import (
@@ -34,11 +34,13 @@ except ImportError:
         TrickState,
         get_cards_value,
     )
-    from .base import BotPlayer
+    from .base import BotInformationAccess, BotPlayer
     from .greedy_bot import GreedyPlayer
 
 
 class LegacyOmniscientMinimaxOneTrickPlayer(BotPlayer):
+    information_access = BotInformationAccess.OMNISCIENT
+
     def _team_member_names(self, round_state: RoundState) -> set[str]:
         for team in round_state.teams:
             member_names = {player.name for player in team.constituents}

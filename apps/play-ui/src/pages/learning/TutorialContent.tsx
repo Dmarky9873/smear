@@ -1,4 +1,4 @@
-import { PlayingCard } from "@smear/web-core";
+import { PlayingCard } from "../../components/PlayingCard";
 
 import {
   TUTORIAL_CARDS,
@@ -36,35 +36,37 @@ export function TutorialLessonContent({ lessonId }: { lessonId: TutorialLessonId
     return (
       <>
         <p className="tutorial-lead">
-          Smear is a trick-taking card game for 3 to 8 players. Four players on
-          two teams is the most natural table: teammates combine their round
-          points and match score.
+          Smear is a trick-taking game for 3 to 8 players. For a first game,
+          try four players in two teams. Partners share a score. You can also
+          play without teams.
         </p>
         <div className="tutorial-rule-grid">
           <article>
             <strong>Goal</strong>
-            <span>Reach 21 match points by winning a bid and scoring a round.</span>
+            <span>Win a bid and reach 21 points.</span>
           </article>
           <article>
             <strong>Hand</strong>
-            <span>Each player receives 6 cards every round.</span>
+            <span>Each player gets six cards.</span>
           </article>
           <article>
             <strong>Round</strong>
-            <span>An auction followed by 6 tricks, using every card in hand.</span>
-          </article>
-          <article>
-            <strong>Teams</strong>
-            <span>Play individually or in any configured team grouping.</span>
+            <span>Bid once, then play six tricks.</span>
           </article>
         </div>
-        <div className="tutorial-callout">
-          <strong>What is a trick?</strong>
-          <p>
-            Each player contributes one card. One card wins, and its player
-            captures the cards for scoring. The trick winner leads the next
-            trick.
-          </p>
+        <div className="tutorial-card-example tutorial-intro">
+          <div>
+            <h3>What is a trick?</h3>
+            <p>
+              Everyone plays one card. Here the ace wins all four diamonds.
+              Its owner leads the next trick.
+            </p>
+          </div>
+          <div className="tutorial-intro__cards">
+            {["10D", "KD", "AD", "9D"].map((code) => (
+              <PlayingCard key={code} card={TUTORIAL_CARDS[code]} compact />
+            ))}
+          </div>
         </div>
       </>
     );
@@ -74,21 +76,21 @@ export function TutorialLessonContent({ lessonId }: { lessonId: TutorialLessonId
     return (
       <>
         <p className="tutorial-lead">
-          The full deck has 52 standard cards and 2 jokers. Smear deals from a
-          smaller functional deck each round so there are only a few unknown
-          hiding cards left after every player receives six cards.
+          Start with a standard deck and two jokers. Remove cards below the
+          lowest rank for your table, shuffle and deal six cards to each
+          player. Leave the rest face down.
         </p>
         <p>
-          Ranks run from low to high: <strong>2, 3, 4, 5, 6, 7, 8, 9, 10, J, Q, K, A</strong>.
-          The deck is shuffled fresh each round.
+          In a four-player game, keep the <strong>9, 10, J, Q, K and A</strong> of
+          each suit, plus both jokers. Aces are high.
         </p>
         <div className="tutorial-table-wrap">
           <table className="tutorial-data-table">
-            <caption>Functional deck by player count</caption>
+            <caption>Which cards to keep</caption>
             <thead>
               <tr>
                 <th scope="col">Players</th>
-                <th scope="col">Lowest rank used</th>
+                <th scope="col">Lowest rank</th>
                 <th scope="col">Hidden cards</th>
               </tr>
             </thead>
@@ -103,11 +105,10 @@ export function TutorialLessonContent({ lessonId }: { lessonId: TutorialLessonId
           </table>
         </div>
         <div className="tutorial-callout">
-          <strong>Why hiding cards matter</strong>
+          <strong>Why hidden cards matter</strong>
           <p>
-            Nobody plays hidden cards, but a hidden trump jack removes the jack
-            scoring point, and hidden trump ranks determine which dealt trumps
-            are the visible high and low.
+            Only dealt cards can score. If the jack of trump is hidden, nobody
+            gets the jack point. The highest and lowest dealt trumps still count.
           </p>
         </div>
       </>
@@ -118,38 +119,21 @@ export function TutorialLessonContent({ lessonId }: { lessonId: TutorialLessonId
     return (
       <>
         <p className="tutorial-lead">
-          Before cards are played, each player gets exactly one chance to bid
-          for the right to lead the round. A bid promises that the bidder or
-          bidding team will score at least that many round points.
+          A bid is a promise that you or your team can earn that many points
+          this round. The highest bidder wins the auction and leads the first trick.
         </p>
         <ol className="tutorial-steps">
-          <li>The dealer moves one seat clockwise each round.</li>
-          <li>
-            The player to the dealer&apos;s left bids first, continuing
-            clockwise until the dealer acts last.
-          </li>
-          <li>
-            A legal bid is an integer from <strong>1 through 6</strong> and
-            must be higher than every earlier bid. A player may pass after a
-            bid exists.
-          </li>
-          <li>
-            Players may initially pass, but if everyone before the final
-            bidder passed, that final bidder must bid.
-          </li>
+          <li>The deal moves one seat clockwise each round.</li>
+          <li>The player on the dealer’s left bids first. Go clockwise once, ending with the dealer.</li>
+          <li>Pass or bid a whole number from <strong>1 to 6</strong>. You must beat any earlier bid.</li>
+          <li>If everyone else passes, the dealer must bid.</li>
         </ol>
         <div className="tutorial-callout">
           <strong>A bid of 6</strong>
           <p>
-            Six is the maximum, but it does not stop the auction early.
-            Remaining players still take their turn; their only legal choice is
-            to pass.
+            Six is the maximum. Everyone still waiting to bid must pass.
           </p>
         </div>
-        <p>
-          After the single bidding lap, the highest bidder wins the auction and
-          leads the first trick.
-        </p>
       </>
     );
   }
@@ -158,14 +142,13 @@ export function TutorialLessonContent({ lessonId }: { lessonId: TutorialLessonId
     return (
       <>
         <p className="tutorial-lead">
-          Trump is not announced during bidding. The suit of the auction
-          winner&apos;s first card becomes trump for the entire round. That
-          opening card cannot be a joker because a joker has no suit.
+          The highest bidder plays first. That first card sets the trump suit
+          for all six tricks. A joker has no suit, so it can’t open the round.
         </p>
         <div className="tutorial-card-example">
           <div className="tutorial-card-example__header">
             <strong>Example trick</strong>
-            <span>First lead made hearts trump</span>
+            <span>Hearts are trump</span>
           </div>
           <div className="tutorial-card-row">
             <TutorialCardPlay cardCode="10H" label="Lead" isTrump />
@@ -198,15 +181,14 @@ export function TutorialLessonContent({ lessonId }: { lessonId: TutorialLessonId
     return (
       <>
         <p className="tutorial-lead">
-          During a trick, trump cards and jokers can always be played. Rules
-          for ordinary cards depend on what was led.
+          You can always answer a lead with a trump or joker. With any other
+          card, follow the suit led if you can.
         </p>
         <div className="tutorial-rule-grid tutorial-rule-grid--play">
           <article>
             <strong>Trump was led</strong>
             <span>
-              Play trump or a joker if you hold either. You may discard a
-              non-trump only when you have no trump-capable response.
+              Play trump or a joker if you have one. Otherwise play any card.
             </span>
           </article>
           <article>
@@ -219,8 +201,7 @@ export function TutorialLessonContent({ lessonId }: { lessonId: TutorialLessonId
           <article>
             <strong>You cannot follow</strong>
             <span>
-              If an ordinary non-trump card led the trick and you hold none of
-              its suit, any ordinary off-suit discard is legal.
+              If the lead is a non-trump suit and you have none of that suit, you may play any card.
             </span>
           </article>
           <article>
@@ -230,23 +211,22 @@ export function TutorialLessonContent({ lessonId }: { lessonId: TutorialLessonId
         </div>
         <div className="tutorial-card-example">
           <div className="tutorial-card-example__header">
-            <strong>Trump: hearts; lead: ace of diamonds</strong>
-            <span>Legal cards are highlighted; king of spades is blocked.</span>
+            <strong>Hearts are trump. Diamonds led.</strong>
+            <span>You can play any card here except the king of spades.</span>
           </div>
           <div className="tutorial-card-row">
             <TutorialCardPlay cardCode="AD" label="Lead" />
             <TutorialCardPlay cardCode="9D" label="Follow suit" />
             <TutorialCardPlay cardCode="10H" label="Trump" isTrump />
             <TutorialCardPlay cardCode="J1" label="Joker" isTrump />
-            <TutorialCardPlay cardCode="KS" label="Illegal discard" disabled />
+            <TutorialCardPlay cardCode="KS" label="Blocked" disabled />
           </div>
         </div>
         <div className="tutorial-callout">
-          <strong>Trump-lead edge case</strong>
+          <strong>When you must play a joker</strong>
           <p>
-            If diamonds are trump, diamonds are led, and your only
-            trump-capable card is a joker, you must play that joker instead of
-            discarding an ordinary off-suit card.
+            Suppose diamonds are trump and someone leads a diamond. If you
+            have a joker and no diamonds, you must play the joker.
           </p>
         </div>
       </>
@@ -257,27 +237,25 @@ export function TutorialLessonContent({ lessonId }: { lessonId: TutorialLessonId
     return (
       <>
         <p className="tutorial-lead">
-          Up to six raw points are available after the sixth trick. Points go
-          to a player or to the combined team when teams are enabled.
+          After the sixth trick, count up to six points for the round.
+          Partners add their points together.
         </p>
         <div className="tutorial-points-grid">
-          <article><strong>High</strong><span>Highest visible trump: 1 point.</span></article>
-          <article><strong>Jack</strong><span>Jack of trump: 1 point, unless hidden.</span></article>
-          <article><strong>Low</strong><span>Lowest visible trump: 1 point for its original holder.</span></article>
-          <article><strong>Jokers</strong><span>Each captured joker: 1 point, up to 2.</span></article>
-          <article><strong>Game</strong><span>Unique highest game-card total: 1 point.</span></article>
+          <article><strong>High</strong><span>1 for capturing the highest dealt trump.</span></article>
+          <article><strong>Jack</strong><span>1 for capturing the jack of trump, if dealt.</span></article>
+          <article><strong>Low</strong><span>1 for being dealt the lowest trump.</span></article>
+          <article><strong>Jokers</strong><span>1 for each joker captured, up to 2.</span></article>
+          <article><strong>Game</strong><span>1 for the highest card total, unless tied.</span></article>
         </div>
         <div className="tutorial-callout">
           <strong>Low is different</strong>
           <p>
-            High, jack, jokers, and game depend on possession or captured
-            cards. Low belongs to whoever was originally dealt the lowest
-            visible trump and played it, even when another player captures its
-            trick.
+            If the lowest dealt trump started in your hand, the low point
+            stays with you even if an opponent wins the trick.
           </p>
         </div>
         <h3>Counting game</h3>
-        <div className="tutorial-value-row" aria-label="Game card values">
+        <div className="tutorial-value-row" role="group" aria-label="Game card values">
           <span><strong>10</strong> = 10</span>
           <span><strong>J</strong> = 1</span>
           <span><strong>Q</strong> = 2</span>
@@ -286,9 +264,8 @@ export function TutorialLessonContent({ lessonId }: { lessonId: TutorialLessonId
           <span><strong>2-9</strong> = 0</span>
         </div>
         <p>
-          Only a unique highest captured-card total earns game. If the leading
-          total is tied, no one receives that point. Visible trump means a
-          trump card in the functional deck that was not hidden in the deal.
+          Add up the values of the cards your side captured. The highest
+          total wins the game point. If the leaders tie, nobody gets it.
         </p>
       </>
     );
@@ -298,45 +275,33 @@ export function TutorialLessonContent({ lessonId }: { lessonId: TutorialLessonId
     return (
       <>
         <p className="tutorial-lead">
-          Raw points are applied differently to the bidding unit and everyone
-          else. The standard target score is 21.
+          Only the winning bidder or their team can reach 21 and win a match.
+          A missed bid can push a score below zero.
         </p>
         <div className="tutorial-rule-grid">
           <article>
             <strong>Bid made</strong>
-            <span>
-              If the bidder scores at least its bid, it adds its full raw round
-              total, not just the bid.
-            </span>
+            <span>Score at least your bid and add all your round points.</span>
           </article>
           <article>
             <strong>Bid missed</strong>
-            <span>
-              If the bidder falls short, it subtracts the bid amount from its
-              match score.
-            </span>
+            <span>Fall short and subtract your full bid from your score.</span>
           </article>
           <article>
-            <strong>Non-bidders</strong>
-            <span>
-              Every other scoring unit adds its raw points, but cannot rise
-              above 20 in a game to 21.
-            </span>
+            <strong>Other players</strong>
+            <span>Everyone else adds their points, up to a match score of 20.</span>
           </article>
           <article>
             <strong>Winning</strong>
-            <span>
-              Only the unit that won the auction can reach the target and win
-              at the end of that round.
-            </span>
+            <span>Make your bid and finish on 21 or more to win.</span>
           </article>
         </div>
         <div className="tutorial-score-example">
           <strong>Contract examples</strong>
           <p>
-            Bid 3 and score 5: add 5. Bid 4 and score 3: subtract 4. A
-            non-bidding team at 19 that scores 3 finishes the round at 20, not
-            22.
+            Bid 3 and score 5 to add 5. Bid 4 and score 3 and you lose 4.
+            If another team wins the bid while you’re at 19, scoring 3 only
+            takes you to 20.
           </p>
         </div>
       </>
@@ -346,36 +311,19 @@ export function TutorialLessonContent({ lessonId }: { lessonId: TutorialLessonId
   return (
     <>
       <p className="tutorial-lead">
-        You can now follow a round without guessing: cards are dealt, players
-        bid once, the bidder&apos;s opening lead sets trump, six tricks are
-        played legally, points are counted, and the bidder&apos;s contract
-        decides match movement.
+        Each round begins with a fresh deal. Once you have your six cards,
+        look for the strongest suit in your hand.
       </p>
       <div className="tutorial-recap">
-        <h3>At the table, remember</h3>
+        <h3>At the table</h3>
         <ol className="tutorial-steps">
-          <li>
-            Bid for points you believe your hand or team can secure, remembering
-            that losing a bid costs its full value.
-          </li>
-          <li>
-            If you win the auction, choose your first lead carefully because
-            its suit is trump for all six tricks.
-          </li>
-          <li>
-            During tricks, track trump and jokers first, then led suit; do not
-            make an off-suit discard when the follow rules prohibit it.
-          </li>
-          <li>
-            Track high, jack, low, both jokers, and captured game values while
-            aiming to make the bid and eventually reach 21.
-          </li>
+          <li>Bid for the points you expect to win, or pass if you can.</li>
+          <li>Win the auction and your first card sets trump.</li>
+          <li>Play all six tricks, following suit or playing trump or a joker.</li>
+          <li>Count high, low, jack, both jokers and game.</li>
+          <li>Check the bid, update the score and see if the bidder reached 21.</li>
         </ol>
       </div>
-      <p>
-        Practice offers generated decisions with bot feedback. Play starts a
-        table against bots or with other people.
-      </p>
     </>
   );
 }
@@ -396,7 +344,7 @@ export function TutorialQuestion({
 
   return (
     <section className="tutorial-question">
-      <span className="eyebrow">Check your understanding</span>
+      <span className="eyebrow">Quick check</span>
       <h3>{lesson.question}</h3>
       <div className="tutorial-answer-grid">
         {lesson.answers.map((option, index) => (
@@ -413,6 +361,7 @@ export function TutorialQuestion({
             aria-pressed={selectedAnswer === index}
             onClick={() => onSelectAnswer(index)}
           >
+            <span aria-hidden="true">{String.fromCharCode(65 + index)}</span>
             {option.label}
           </button>
         ))}

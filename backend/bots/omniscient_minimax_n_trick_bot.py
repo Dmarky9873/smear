@@ -17,7 +17,7 @@ try:
         undo_trick_action_for_search,
     )
     from backend.models import AuctionEvent, AuctionState, Card, Deck, Play, RoundState, get_cards_value, would_win
-    from .base import BotPlayer
+    from .base import BotInformationAccess, BotPlayer
     from .search_eval import (
         build_round_state_for_world,
         calculate_functional_deck_low,
@@ -37,7 +37,7 @@ except ImportError:
         undo_trick_action_for_search,
     )
     from models import AuctionEvent, AuctionState, Card, Deck, Play, RoundState, get_cards_value, would_win
-    from .base import BotPlayer
+    from .base import BotInformationAccess, BotPlayer
     from .search_eval import (
         build_round_state_for_world,
         calculate_functional_deck_low,
@@ -56,6 +56,7 @@ class SearchTranspositionEntry:
 class OmniscientMinimaxNTrickPlayer(BotPlayer):
     """Searches card play by projected match utility and searches the auction directly."""
 
+    information_access = BotInformationAccess.OMNISCIENT
     AUCTION_DETERMINIZATION_SAMPLES = 1
     MAX_BID = 6
     CARD_SIGNATURES = {

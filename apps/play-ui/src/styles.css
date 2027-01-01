@@ -85,37 +85,11 @@ textarea:disabled {
   padding: 24px 0 48px;
 }
 
-.brand-logo {
-  display: block;
-  width: 96px;
-  height: auto;
-  object-fit: contain;
-}
-
-.brand-logo--hero {
-  width: min(220px, 40vw);
-}
-
-.brand-logo--badge {
-  width: 72px;
-}
-
-.hero-card__branding,
-.landing-hero__branding {
+.hero-card__branding {
   display: flex;
   align-items: center;
   gap: 16px;
   flex-wrap: wrap;
-}
-
-.site-footer {
-  margin-top: 32px;
-  padding-top: 16px;
-  border-top: 1px solid var(--border);
-  text-align: center;
-  color: var(--text-dim);
-  font-size: 0.95rem;
-  letter-spacing: 0.01em;
 }
 
 .hero-card {
@@ -128,15 +102,7 @@ textarea:disabled {
   border-bottom: 1px solid var(--border);
 }
 
-.top-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 10px;
-}
-
 .hero-card h1,
-.landing-hero h1,
 .card-header h2,
 .help-panel h2,
 .learn-actions h2,
@@ -152,16 +118,13 @@ textarea:disabled {
   letter-spacing: 0;
 }
 
-.hero-card h1,
-.landing-hero h1 {
+.hero-card h1 {
   font-size: 2.15rem;
   line-height: 1.05;
 }
 
 .help-copy,
-.landing-hero p,
 .donation-panel p,
-.donation-summary p,
 .seat-card p,
 .learn-result p,
 .learn-menu-intro p,
@@ -184,7 +147,6 @@ textarea:disabled {
 .help-button,
 .cta-button,
 .ghost-button,
-.landing-choice,
 .learn-option,
 .button-row button {
   min-height: 48px;
@@ -203,7 +165,6 @@ textarea:disabled {
 .help-button:hover,
 .cta-button:hover,
 .ghost-button:hover,
-.landing-choice:hover,
 .learn-option:hover,
 .button-row button:hover {
   background: var(--button-hover);
@@ -212,7 +173,6 @@ textarea:disabled {
 .help-button:active,
 .cta-button:active,
 .ghost-button:active,
-.landing-choice:active,
 .learn-option:active,
 .button-row button:active {
   transform: translateY(1px);
@@ -257,8 +217,7 @@ textarea:disabled {
 .learn-menu-intro,
 .tutorial-sidebar,
 .tutorial-content,
-.donation-panel,
-.donation-summary {
+.donation-panel {
   background: var(--surface);
   border: 1px solid var(--border);
   box-shadow: var(--page-shadow);
@@ -298,8 +257,7 @@ textarea:disabled {
 .award-card,
 .result-card,
 .seat-card,
-.seat-editor__card,
-.donation-detail {
+.seat-editor__card {
   border-radius: 8px;
   border: 1px solid var(--border);
   background: var(--status-bg);
@@ -336,339 +294,6 @@ textarea:disabled {
   background: var(--surface-accent);
   border: 1px solid var(--felt-ring);
   color: var(--accent-strong);
-}
-
-.landing-shell {
-  display: grid;
-  gap: 30px;
-  min-height: 100dvh;
-  align-content: center;
-}
-
-.landing-hero {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(220px, 360px);
-  gap: 32px;
-  align-items: center;
-}
-
-.landing-hero__copy {
-  display: grid;
-  gap: 14px;
-}
-
-.landing-hero p {
-  max-width: 620px;
-  margin: 0;
-  font-size: 1.18rem;
-}
-
-.landing-card-fan {
-  min-height: 220px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0;
-}
-
-.landing-card-fan .playing-card {
-  width: 104px;
-  min-width: 104px;
-  margin-left: -30px;
-  transform: rotate(-5deg);
-}
-
-.landing-card-fan .playing-card:first-child {
-  margin-left: 0;
-  transform: rotate(-12deg);
-}
-
-.landing-card-fan .playing-card:nth-child(3) {
-  transform: rotate(6deg);
-}
-
-.landing-card-fan .playing-card:nth-child(4) {
-  transform: rotate(13deg);
-}
-
-.landing-choice-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 18px;
-}
-
-.landing-choice {
-  min-height: 160px;
-  display: grid;
-  align-content: center;
-  gap: 10px;
-  padding: 24px;
-  text-align: left;
-}
-
-.landing-choice span {
-  font-size: 1.5rem;
-  font-weight: 900;
-}
-
-.landing-choice strong {
-  color: var(--text-muted);
-  font-weight: 700;
-}
-
-.landing-note {
-  margin: 0;
-  max-width: 760px;
-  color: var(--text-muted);
-  font-size: 0.98rem;
-}
-
-.landing-note a {
-  color: var(--accent-strong);
-  font-weight: 700;
-}
-
-.lobby-shell {
-  display: grid;
-  gap: 20px;
-}
-
-.lobby-setup-grid,
-.lobby-room-grid {
-  display: grid;
-  grid-template-columns: minmax(280px, 420px) minmax(0, 1fr);
-  gap: 24px;
-  align-items: start;
-}
-
-.lobby-panel {
-  display: grid;
-  gap: 20px;
-}
-
-.lobby-code {
-  font-size: clamp(2rem, 9vw, 4.25rem);
-  line-height: 0.95;
-  letter-spacing: 0.08em;
-}
-
-.lobby-seat-list {
-  display: grid;
-  gap: 10px;
-}
-
-.lobby-seat-button,
-.lobby-seat-row {
-  min-height: 64px;
-  border-radius: 8px;
-  border: 1px solid var(--border);
-  background: var(--surface-soft);
-  padding: 12px 14px;
-}
-
-.lobby-seat-button {
-  display: grid;
-  gap: 4px;
-  text-align: left;
-}
-
-.lobby-seat-button:not(:disabled):hover {
-  border-color: var(--accent);
-  background: var(--button-hover);
-}
-
-.lobby-seat-button span,
-.lobby-seat-row span {
-  color: var(--text-muted);
-  font-size: 0.88rem;
-  font-weight: 800;
-}
-
-.lobby-seat-button strong,
-.lobby-seat-row strong {
-  overflow-wrap: anywhere;
-}
-
-.lobby-seat-row {
-  display: grid;
-  grid-template-columns: minmax(72px, max-content) minmax(12rem, 1fr) auto;
-  gap: 12px;
-  align-items: center;
-}
-
-.lobby-seat-row__body {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-
-.lobby-seat-row__body strong {
-  overflow-wrap: break-word;
-  word-break: normal;
-}
-
-.lobby-seat-row__body small {
-  color: var(--text-muted);
-  font-weight: 800;
-}
-
-.lobby-seat-row__badges,
-.lobby-seat-controls {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-}
-
-.lobby-seat-controls {
-  grid-column: 2 / -1;
-  justify-content: flex-end;
-  min-width: 0;
-}
-
-.lobby-seat-controls .ghost-button {
-  width: auto;
-  flex: 0 0 auto;
-  min-height: 40px;
-  padding: 8px 12px;
-}
-
-.lobby-seat-controls__select {
-  display: grid;
-  flex: 1 1 240px;
-  grid-template-columns: auto minmax(120px, 1fr);
-  gap: 8px;
-  align-items: center;
-  max-width: 360px;
-}
-
-.lobby-seat-controls__select > span {
-  font-size: 0.82rem;
-}
-
-.lobby-seat-controls__select select {
-  min-height: 40px;
-  padding: 6px 30px 6px 10px;
-}
-
-.lobby-seat-row em {
-  border-radius: 999px;
-  background: var(--accent-soft);
-  color: var(--accent-strong);
-  padding: 4px 10px;
-  font-size: 0.82rem;
-  font-style: normal;
-  font-weight: 900;
-}
-
-.donation-shell {
-  display: grid;
-  gap: 20px;
-}
-
-.donation-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(280px, 360px);
-  gap: 24px;
-  align-items: start;
-}
-
-.donation-panel,
-.donation-summary {
-  display: grid;
-  gap: 20px;
-  border-radius: 8px;
-  padding: 24px;
-}
-
-.donation-panel h2,
-.donation-summary h2 {
-  margin: 0;
-  font-size: 1.5rem;
-  line-height: 1.15;
-}
-
-.donation-panel p,
-.donation-summary p {
-  margin: 10px 0 0;
-}
-
-.donation-preset-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.donation-amount-button {
-  min-height: 72px;
-  border-radius: 8px;
-  border: 1px solid var(--button-border);
-  background: var(--button-bg);
-  color: var(--text-main);
-  font-size: 1.25rem;
-  font-weight: 900;
-  transition:
-    background-color 120ms ease,
-    border-color 120ms ease,
-    transform 120ms ease;
-}
-
-.donation-amount-button:hover {
-  background: var(--button-hover);
-}
-
-.donation-amount-button:active {
-  transform: translateY(1px);
-}
-
-.donation-amount-button.is-selected {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--accent-strong);
-}
-
-.donation-currency-input {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  border: 1px solid var(--border-strong);
-  border-radius: 8px;
-  background: var(--surface);
-  overflow: hidden;
-}
-
-.donation-currency-input > span {
-  padding: 0 14px;
-  color: var(--text-dim);
-  font-weight: 900;
-}
-
-.donation-currency-input input {
-  min-height: 50px;
-  border: 0;
-  border-left: 1px solid var(--border);
-  border-radius: 0;
-}
-
-.donation-detail-grid {
-  display: grid;
-  gap: 12px;
-}
-
-.donation-detail {
-  padding: 14px;
-}
-
-.donation-detail span {
-  display: block;
-  color: var(--text-dim);
-  font-size: 0.88rem;
-}
-
-.donation-detail strong {
-  display: block;
-  margin-top: 4px;
-  font-size: 1.15rem;
 }
 
 .learn-menu-shell,
@@ -1291,12 +916,6 @@ textarea:disabled {
   background: var(--surface);
   color: var(--text-main);
   padding: 12px 14px;
-}
-
-.field .donation-currency-input input {
-  border: 0;
-  border-left: 1px solid var(--border);
-  border-radius: 0;
 }
 
 .seat-editor {
@@ -2336,12 +1955,8 @@ textarea:disabled {
 @media (max-width: 1080px) {
   .experience-grid,
   .learn-layout,
-  .tutorial-layout,
-  .landing-hero,
-  .donation-layout,
-  .lobby-setup-grid,
-  .lobby-room-grid {
-    grid-template-columns: 1fr;
+  .tutorial-layout {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .control-card,
@@ -2430,24 +2045,8 @@ textarea:disabled {
     flex-direction: column;
   }
 
-  .hero-card h1,
-  .landing-hero h1 {
+  .hero-card h1 {
     font-size: 1.8rem;
-  }
-
-  .top-actions,
-  .help-button {
-    width: 100%;
-  }
-
-  .top-actions {
-    justify-content: stretch;
-  }
-
-  .tutorial-shell .top-actions,
-  .learn-shell .top-actions {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .help-panel,
@@ -2464,18 +2063,9 @@ textarea:disabled {
   .tutorial-sidebar,
   .tutorial-content,
   .donation-panel,
-  .donation-summary,
   .lobby-panel {
     padding: 18px;
     border-radius: 8px;
-  }
-
-  .landing-shell {
-    align-content: start;
-  }
-
-  .landing-choice-grid {
-    grid-template-columns: 1fr;
   }
 
   .learn-mode-grid,
@@ -2522,27 +2112,9 @@ textarea:disabled {
     width: 100%;
   }
 
-  .landing-choice,
   .learn-option,
-  .tutorial-answer,
-  .donation-amount-button,
-  .lobby-seat-button,
-  .lobby-seat-row {
+  .tutorial-answer {
     min-height: 58px;
-  }
-
-  .lobby-seat-row {
-    grid-template-columns: 1fr;
-    align-items: stretch;
-  }
-
-  .lobby-seat-controls {
-    justify-content: stretch;
-  }
-
-  .lobby-seat-controls .ghost-button,
-  .lobby-seat-controls__select {
-    width: 100%;
   }
 
   .playing-card {
@@ -2569,8 +2141,7 @@ textarea:disabled {
   .status-row,
   .help-panel__grid,
   .learn-status-row,
-  .result-grid,
-  .donation-preset-grid {
+  .result-grid {
     grid-template-columns: 1fr;
   }
 

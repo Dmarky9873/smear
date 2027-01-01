@@ -1,23 +1,18 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import { BrandLogo, SiteFooter } from "../../components/chrome";
+import { SiteFooter } from "../../components/chrome";
 import { TutorialLessonContent, TutorialQuestion } from "./TutorialContent";
-import {
-  TUTORIAL_LESSONS,
-  type TutorialLessonId,
-} from "./tutorialData";
+import { TUTORIAL_LESSONS, type TutorialLessonId } from "./tutorialData";
 import type { LearningNavigationProps } from "./types";
+import "./learn.css";
 
 type TutorialPageProps = LearningNavigationProps & {
   onChoosePractice: () => void;
 };
 
 export function TutorialPage({
-  onNavigateHome,
-  onNavigatePlay,
-  onNavigateLearn,
-  onNavigateDonate,
   onChoosePractice,
+  ...navigation
 }: TutorialPageProps) {
   const [lessonIndex, setLessonIndex] = useState(0);
   const [unlockedIndex, setUnlockedIndex] = useState(0);
@@ -27,19 +22,28 @@ export function TutorialPage({
   const [hasCompletedTutorial, setHasCompletedTutorial] = useState(false);
   const lesson = TUTORIAL_LESSONS[lessonIndex];
   const selectedAnswer = answers[lesson.id];
-  const answerIsCorrect =
-    selectedAnswer !== undefined &&
-    lesson.answers[selectedAnswer]?.isCorrect === true;
-  const isLastLesson = lessonIndex === TUTORIAL_LESSONS.length - 1;
-  const progressPercent = Math.round(
-    ((lessonIndex + (answerIsCorrect ? 1 : 0)) / TUTORIAL_LESSONS.length) *
-      100,
-  );
+  const answerIsCorrect = selectedAnswer !== undefined && lesson.answers[selectedAnswer].isCorrect;
+  const lessonCount = TUTORIAL_LESSONS.length;
+  const newestLesson = TUTORIAL_LESSONS[unlockedIndex];
+  const newestAnswer = answers[newestLesson.id];
+  // Reviewing an earlier question should never undo completed lessons.
+  const newestPassed = newestAnswer !== undefined && newestLesson.answers[newestAnswer].isCorrect;
+  const completedCount = hasCompletedTutorial ? lessonCount : unlockedIndex + Number(newestPassed);
+  const isLastLesson = lessonIndex === lessonCount - 1;
+  const heading = useRef<HTMLHeadingElement>(null);
+  const previousLesson = useRef(lessonIndex);
+
+  // Keep the beginning of the new lesson in view when advancing from the quiz.
+  useEffect(() => {
+    if (lessonIndex !== previousLesson.current) {
+      previousLesson.current = lessonIndex;
+      heading.current?.focus({ preventScroll: true });
+      window.scrollTo({ top: 0, left: 0 });
+    }
+  }, [lessonIndex]);
 
   function handleContinue() {
-    if (!answerIsCorrect) {
-      return;
-    }
+    if (!answerIsCorrect) return;
     if (isLastLesson) {
       setHasCompletedTutorial(true);
       return;
@@ -54,77 +58,55 @@ export function TutorialPage({
     <main id="main-content" className="public-shell tutorial-shell">
       <section className="hero-card">
         <div className="hero-card__branding">
-          <BrandLogo className="brand-logo--badge" />
           <div>
-            <span className="eyebrow">Learn / Tutorial</span>
+            <span className="eyebrow">Learn</span>
             <h1>How to play Smear</h1>
           </div>
-        </div>
-        <div className="top-actions">
-          <button type="button" className="ghost-button" onClick={onNavigateLearn}>
-            Learn
-          </button>
-          <button type="button" className="ghost-button" onClick={onNavigateHome}>
-            Home
-          </button>
-          <button type="button" className="ghost-button" onClick={onNavigatePlay}>
-            Play
-          </button>
-          <button
-            type="button"
-            className="ghost-button"
-            onClick={onNavigateDonate}
-          >
-            Donate
-          </button>
         </div>
       </section>
 
       <section className="tutorial-layout">
         <aside className="tutorial-sidebar" aria-label="Tutorial lessons">
           <div>
-            <span className="eyebrow">Progress</span>
-            <strong>{progressPercent}% complete</strong>
+            <span className="eyebrow">Lessons</span>
+            <strong>{completedCount} of {lessonCount} complete</strong>
           </div>
           <div className="tutorial-progress-track" aria-hidden="true">
-            <span style={{ width: `${progressPercent}%` }} />
+            <span style={{ width: `${100 * completedCount / lessonCount}%` }} />
           </div>
-          <nav className="tutorial-step-list">
-            {TUTORIAL_LESSONS.map((item, index) => {
-              const selected = index === lessonIndex;
-              const lessonAnswer = answers[item.id];
-              const completed =
-                lessonAnswer !== undefined &&
-                item.answers[lessonAnswer]?.isCorrect === true;
-
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  className={[
-                    "tutorial-step-button",
-                    selected ? "is-selected" : "",
-                    completed ? "is-complete" : "",
-                  ]
-                    .filter(Boolean)
-                    .join(" ")}
-                  onClick={() => setLessonIndex(index)}
-                  disabled={index > unlockedIndex}
-                  aria-current={selected ? "step" : undefined}
-                >
-                  <span>{item.eyebrow}</span>
-                  <strong>{item.title}</strong>
-                </button>
-              );
-            })}
+          <nav className="tutorial-step-list" aria-label="Choose a lesson">
+            {TUTORIAL_LESSONS.map((item, index) => (
+              <button
+                key={item.id}
+                type="button"
+                className="tutorial-step-button"
+                onClick={() => setLessonIndex(index)}
+                disabled={index > unlockedIndex}
+                aria-current={index === lessonIndex ? "step" : undefined}
+              >
+                <span>{index < completedCount ? "✓" : index + 1}</span>
+                <strong>{item.title}</strong>
+              </button>
+            ))}
           </nav>
+          <select
+            aria-label="Choose a lesson"
+            className="tutorial-step-select"
+            value={lessonIndex}
+            onChange={(event) => setLessonIndex(Number(event.target.value))}
+          >
+            {TUTORIAL_LESSONS.map((item, index) => (
+              <option key={item.id} value={index} disabled={index > unlockedIndex}>
+                {index + 1}. {item.title}
+              </option>
+            ))}
+          </select>
         </aside>
 
         <article className="tutorial-content">
           <header className="tutorial-content__header">
             <span className="eyebrow">{lesson.eyebrow}</span>
-            <h2>{lesson.title}</h2>
-            <p>{lesson.overview}</p>
+            <h2 ref={heading} tabIndex={-1}>{lesson.title}</h2>
           </header>
 
           <TutorialLessonContent lessonId={lesson.id} />
@@ -140,27 +122,15 @@ export function TutorialPage({
             }
           />
 
-          {hasCompletedTutorial && isLastLesson ? (
+          {hasCompletedTutorial && isLastLesson && answerIsCorrect ? (
             <section className="tutorial-complete" aria-live="polite">
               <span className="eyebrow">Tutorial complete</span>
-              <h3>You are ready to play a round.</h3>
-              <p>
-                Use Practice to check individual decisions against a bot, or
-                open a table and put the full round together.
-              </p>
+              <h3>You’re ready for the table.</h3>
               <div className="tutorial-complete__actions">
-                <button
-                  type="button"
-                  className="cta-button"
-                  onClick={onChoosePractice}
-                >
-                  Practice positions
+                <button type="button" className="cta-button" onClick={onChoosePractice}>
+                  Practice a hand
                 </button>
-                <button
-                  type="button"
-                  className="ghost-button"
-                  onClick={onNavigatePlay}
-                >
+                <button type="button" className="ghost-button" onClick={navigation.onNavigatePlay}>
                   Play Smear
                 </button>
               </div>
@@ -188,7 +158,7 @@ export function TutorialPage({
         </article>
       </section>
 
-      <SiteFooter />
+      <SiteFooter {...navigation} />
     </main>
   );
 }

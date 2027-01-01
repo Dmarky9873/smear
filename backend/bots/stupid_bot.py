@@ -23,8 +23,14 @@ class StupidBot(BotPlayer):
             else:
                 val_dict[card] -= get_cards_value({card})
         max_value = max(val_dict.values())
-        best_cards = [card for card, value in val_dict.items()
-                      if value == max_value]
+        best_cards = sorted(
+            (
+                card
+                for card, value in val_dict.items()
+                if value == max_value
+            ),
+            key=lambda card: card.code,
+        )
         return choice(best_cards)
 
     def choose_auction_action(self, auction_state: AuctionState) -> AuctionEvent:

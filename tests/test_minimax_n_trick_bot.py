@@ -3,6 +3,7 @@ from unittest.mock import patch
 
 from backend.bots.human_information_minimax_n_trick_bot import (
     HumanInformationMinimaxNTrickPlayer,
+    _InformationSetSearchContext,
 )
 from backend.bots.human_information_minimax_one_trick_bot import (
     HumanInformationMinimaxOneTrickPlayer,
@@ -270,6 +271,45 @@ class MinimaxNTrickBotTests(unittest.TestCase):
             deck=deck,
         )
 
+    def _build_strategy_fusion_world(
+        self,
+        *,
+        player_b_card: Card,
+        player_c_card: Card,
+    ) -> RoundState:
+        player_a = Player("A", {Card("AH"), Card("KH")})
+        player_b = Player("B", {player_b_card})
+        player_c = Player("C", {player_c_card})
+        players = [player_a, player_b, player_c]
+        teams = [Team([player], set()) for player in players]
+        current_trick = TrickState(
+            player_b,
+            [
+                Play(player_b, Card("10C")),
+                Play(player_c, Card("QC")),
+            ],
+            players,
+            "H",
+        )
+        deck = Deck("10")
+        hidden_cards = (
+            set(deck.get_copy())
+            - player_a.cards
+            - player_b.cards
+            - player_c.cards
+            - {play.card for play in current_trick.plays}
+        )
+        return RoundState(
+            players=players,
+            current_player=player_a,
+            trump="H",
+            current_trick=current_trick,
+            hidden_cards=hidden_cards,
+            trick_history=[],
+            teams=teams,
+            deck=deck,
+        )
+
     def _build_two_trick_state(self) -> RoundState:
         player_a = Player("A", {Card("AH"), Card("10C")})
         player_b = Player("B", {Card("KH"), Card("QC")})
@@ -291,6 +331,47 @@ class MinimaxNTrickBotTests(unittest.TestCase):
             hidden_cards=hidden_cards,
             trick_history=[],
             teams=teams,
+            deck=deck,
+        )
+
+    def _build_capped_order_regression_state(self) -> RoundState:
+        deck = Deck("10")
+        player_a = Player(
+            "A",
+            {Card("AC"), Card("AD"), Card("AH"), Card("QS")},
+        )
+        player_b = Player(
+            "B",
+            {Card("JC"), Card("JH"), Card("KH"), Card("QD")},
+        )
+        player_c = Player(
+            "C",
+            {Card("10C"), Card("J1"), Card("J2"), Card("QH")},
+        )
+        players = [player_a, player_b, player_c]
+        played_cards = {Card("AS"), Card("KS")}
+        return RoundState(
+            players=players,
+            current_player=player_a,
+            trump="H",
+            current_trick=TrickState(
+                player_b,
+                [
+                    Play(player_b, Card("AS")),
+                    Play(player_c, Card("KS")),
+                ],
+                players,
+                "H",
+            ),
+            hidden_cards=(
+                set(deck.get_copy())
+                - player_a.cards
+                - player_b.cards
+                - player_c.cards
+                - played_cards
+            ),
+            trick_history=[],
+            teams=[Team([player], set()) for player in players],
             deck=deck,
         )
 
@@ -564,6 +645,170 @@ class MinimaxNTrickBotTests(unittest.TestCase):
 
         self.assertIn(choice_a, get_legal_actions(public_state_a))
         self.assertEqual(choice_a, choice_b)
+
+    def test_human_information_deeper_scores_ignore_actual_unseen_distribution(self):
+        public_state_a = self._build_hidden_information_state(
+            player_b_cards={Card("KC"), Card("QS")},
+            player_c_cards={Card("QD"), Card("KD")},
+        )
+        public_state_b = self._build_hidden_information_state(
+            player_b_cards={Card("JD"), Card("AS")},
+            player_c_cards={Card("10D"), Card("AC")},
+        )
+        bot = HumanInformationMinimaxNTrickPlayer(
+            "A",
+            cards=set(public_state_a.current_player.cards),
+            depth=2,
+        )
+
+        scores_a = bot.score_card_candidates(public_state_a)
+        diagnostics_a = bot.last_information_set_diagnostics
+        scores_b = bot.score_card_candidates(public_state_b)
+        diagnostics_b = bot.last_information_set_diagnostics
+        scores_repeated = bot.score_card_candidates(public_state_a)
+
+        self.assertEqual(scores_a, scores_b)
+        self.assertEqual(scores_a, scores_repeated)
+        self.assertEqual(diagnostics_a, diagnostics_b)
+        self.assertEqual(diagnostics_a["sample_count"], 12)
+        self.assertIn(
+            bot.select_best_scored_card(scores_a),
+            get_legal_actions(public_state_a),
+        )
+
+    def test_information_set_search_commits_one_action_across_hidden_worlds(self):
+        world_one = self._build_strategy_fusion_world(
+            player_b_card=Card("AD"),
+            player_c_card=Card("KD"),
+        )
+        world_two = self._build_strategy_fusion_world(
+            player_b_card=Card("AS"),
+            player_c_card=Card("KS"),
+        )
+        bot = HumanInformationMinimaxNTrickPlayer(
+            "A",
+            cards={Card("AH"), Card("KH")},
+            depth=1,
+        )
+
+        def leaf_utility(world, _auction_state):
+            player_a = next(player for player in world.players if player.name == "A")
+            player_b = next(player for player in world.players if player.name == "B")
+            played_ace = Card("KH") in player_a.cards
+            is_world_one = Card("AD") in player_b.cards
+            if is_world_one:
+                return 10.0 if played_ace else 0.0
+            return -10.0 if played_ace else 6.0
+
+        with patch.object(bot, "_leaf_state_utility", side_effect=leaf_utility):
+            shared_value, shared_exact = bot._search_information_set_value(
+                [world_one, world_two],
+                1,
+                None,
+                _InformationSetSearchContext(node_budget=100),
+            )
+            fused_values = [
+                bot._search_information_set_value(
+                    [world],
+                    1,
+                    None,
+                    _InformationSetSearchContext(node_budget=100),
+                )[0]
+                for world in (world_one, world_two)
+            ]
+
+        self.assertTrue(shared_exact)
+        self.assertEqual(shared_value, 3.0)
+        self.assertEqual(sum(fused_values) / len(fused_values), 8.0)
+
+    def test_information_set_node_cap_is_deterministic_and_reported(self):
+        round_state = self._build_hidden_information_state(
+            player_b_cards={Card("KC"), Card("QS")},
+            player_c_cards={Card("QD"), Card("KD")},
+        )
+        bot = HumanInformationMinimaxNTrickPlayer(
+            "A",
+            cards=set(round_state.current_player.cards),
+            depth=2,
+        )
+        bot.INFORMATION_SET_NODE_BUDGET_PER_ROOT_ACTION = 0
+
+        first_scores = bot.score_card_candidates(round_state)
+        first_diagnostics = bot.last_information_set_diagnostics
+        second_scores = bot.score_card_candidates(round_state)
+
+        self.assertEqual(first_scores, second_scores)
+        self.assertTrue(first_diagnostics["node_cap_reached"])
+        self.assertGreater(first_diagnostics["budget_cutoffs"], 0)
+        self.assertEqual(first_diagnostics["nodes"], 0)
+
+    def test_capped_information_set_value_ignores_world_input_order(self):
+        world_one = self._build_strategy_fusion_world(
+            player_b_card=Card("AD"),
+            player_c_card=Card("KD"),
+        )
+        world_two = self._build_strategy_fusion_world(
+            player_b_card=Card("AS"),
+            player_c_card=Card("KS"),
+        )
+        bot = HumanInformationMinimaxNTrickPlayer(
+            "A",
+            cards={Card("AH"), Card("KH")},
+            depth=2,
+        )
+
+        forward_context = _InformationSetSearchContext(node_budget=2)
+        reverse_context = _InformationSetSearchContext(node_budget=2)
+        forward_value, forward_exact = bot._search_information_set_value(
+            [world_one, world_two],
+            2,
+            None,
+            forward_context,
+        )
+        reverse_value, reverse_exact = bot._search_information_set_value(
+            [world_two, world_one],
+            2,
+            None,
+            reverse_context,
+        )
+
+        self.assertEqual(forward_value, reverse_value)
+        self.assertEqual(forward_exact, reverse_exact)
+        self.assertEqual(forward_context.nodes, reverse_context.nodes)
+        self.assertEqual(
+            forward_context.budget_cutoffs,
+            reverse_context.budget_cutoffs,
+        )
+
+    def test_capped_information_set_scores_ignore_internal_action_order(self):
+        class ReversedActionOrderBot(HumanInformationMinimaxNTrickPlayer):
+            def _ordered_legal_actions(self, *args, **kwargs):
+                return list(
+                    reversed(super()._ordered_legal_actions(*args, **kwargs))
+                )
+
+        round_state = self._build_capped_order_regression_state()
+        bot_settings = {
+            "cards": set(round_state.current_player.cards),
+            "depth": 3,
+        }
+        normal_bot = HumanInformationMinimaxNTrickPlayer("A", **bot_settings)
+        reversed_bot = ReversedActionOrderBot("A", **bot_settings)
+        for bot in (normal_bot, reversed_bot):
+            bot.DETERMINIZATION_SAMPLES = 2
+            bot.MIN_DETERMINIZATION_SAMPLES = 2
+            bot.INFORMATION_SET_NODE_BUDGET_PER_ROOT_ACTION = 4
+
+        normal_scores = dict(normal_bot.score_card_candidates(round_state))
+        reversed_scores = dict(reversed_bot.score_card_candidates(round_state))
+
+        self.assertEqual(normal_scores, reversed_scores)
+        self.assertEqual(
+            normal_bot.select_best_scored_card(list(normal_scores.items())),
+            reversed_bot.select_best_scored_card(
+                list(reversed_scores.items())
+            ),
+        )
 
     def test_n_trick_bots_can_search_past_the_current_trick(self):
         round_state = self._build_two_trick_state()

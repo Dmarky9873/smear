@@ -35,9 +35,6 @@ export function PrimaryNav({
         aria-current={playIsActive ? "page" : undefined}
         onClick={(event) => navigateWithFallback(event, onNavigatePlay)}
       >
-        <span className="smear-primary-nav__icon" aria-hidden="true">
-          ♠
-        </span>
         Play
       </a>
       <a
@@ -46,9 +43,6 @@ export function PrimaryNav({
         aria-current={learnIsActive ? "page" : undefined}
         onClick={(event) => navigateWithFallback(event, onNavigateLearn)}
       >
-        <span className="smear-primary-nav__icon" aria-hidden="true">
-          ◇
-        </span>
         Learn
       </a>
     </nav>

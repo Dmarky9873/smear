@@ -1,0 +1,304 @@
+/* Smear · design.md · Lobby and support forms */
+:is(.bot-shell, .lobby-shell):not(.public-shell--active-game) {
+  max-width: 980px;
+}
+
+.bot-shell .hero-card {
+  align-items: center;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.bot-shell .help-button {
+  padding-inline: 0.9rem;
+}
+
+.bot-shell .help-panel {
+  margin-bottom: 1.5rem;
+}
+
+.public-shell.join-shell, .public-shell.donation-shell {
+  max-width: 590px;
+}
+
+.lobby-setup-grid, .lobby-room-grid, .donation-panel,
+.lobby-shell .lobby-panel, .lobby-seat-list {
+  display: grid;
+  gap: 1.25rem;
+  min-width: 0;
+}
+
+.lobby-shell .lobby-panel, .donation-shell .donation-panel {
+  align-content: start;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.lobby-shell :is(h2, p), .donation-shell :is(h2, p) {
+  margin: 0;
+}
+
+.lobby-shell p, .donation-shell p {
+  color: var(--ink-soft);
+  font-weight: 600;
+  line-height: 1.6;
+}
+
+:is(.lobby-shell, .donation-shell) .banner {
+  margin-bottom: 1.5rem;
+}
+
+:is(.lobby-setup-grid, .lobby-room-grid, .donation-layout) {
+  gap: 1.5rem;
+  padding-top: 1.6rem;
+  border-top: 1px solid var(--line);
+  align-items: start;
+}
+
+:is(.lobby-shell, .donation-shell) .field {
+  min-width: 0;
+}
+
+:is(.lobby-shell, .donation-shell) .field :is(input, select) {
+  font-size: 1rem;
+  min-width: 0;
+}
+
+.host-shell .lobby-setup-grid > .lobby-panel:first-child {
+  grid-template-columns: 1fr 6rem;
+  column-gap: 1rem;
+  align-items: center;
+}
+
+.host-shell .lobby-panel :is(.toggle-row, h2, .setup-preview) {
+  grid-column: 1 / -1;
+}
+
+.host-shell .toggle-row {
+  font-weight: 700;
+}
+
+.lobby-setup-grid > .cta-button {
+  grid-column: 1 / -1;
+  width: min(100%, 340px);
+  justify-self: center;
+}
+
+.lobby-shell .team-picker__header .text-button,
+.lobby-shell .team-picker__team-header .text-button {
+  min-height: 44px;
+}
+
+.lobby-shell .setup-preview__table {
+  width: min(100%, 460px);
+  margin-inline: auto;
+}
+
+.lobby-shell .lobby-seat-list {
+  gap: 0;
+}
+
+.lobby-seat-row, .lobby-seat-button {
+  display: grid;
+  align-items: center;
+  min-width: 0;
+  gap: 0.65rem;
+  padding: 0.95rem 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  background: transparent;
+  text-align: left;
+  grid-template-columns: 4rem minmax(0, 1fr) auto;
+}
+
+.lobby-seat-button:enabled {
+  color: var(--felt-deep);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.lobby-seat-button:enabled:hover {
+  background: var(--mint);
+}
+
+.lobby-seat-button:disabled {
+  color: var(--ink-soft);
+}
+
+.lobby-seat-row > span, .lobby-seat-row small, .lobby-seat-button span {
+  font: 700 0.9rem var(--font-body);
+  color: var(--ink-soft);
+}
+
+.lobby-seat-row__body, .lobby-seat-button strong {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.lobby-seat-row em {
+  background: var(--mint);
+  color: var(--ink);
+  padding: 0.25rem 0.6rem;
+  border-radius: var(--radius-sm);
+  font: 800 0.82rem var(--font-body);
+}
+
+.lobby-seat-controls {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.lobby-seat-controls .lobby-seat-controls__select {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  flex: 1;
+  font-size: 0.9rem;
+}
+
+.lobby-seat-controls .ghost-button, .lobby-room-grid .ghost-button {
+  width: auto;
+  min-height: 46px;
+  padding: 8px 12px;
+}
+
+.lobby-room-grid .card-header {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.lobby-room-grid .lobby-code {
+  font-size: clamp(1.75rem, 6vw, 2.5rem);
+  letter-spacing: 0.09em;
+}
+
+.lobby-room-grid .eyebrow {
+  display: block;
+}
+
+.lobby-room-grid .help-copy {
+  margin-top: 0.7rem;
+}
+
+.lobby-room-grid .lobby-copy-status {
+  min-height: 1.6em;
+}
+
+.lobby-room-grid aside.lobby-panel {
+  padding: clamp(1.25rem, 2.3vw, 2rem);
+  background: var(--paper-deep);
+  border-radius: var(--radius-md);
+}
+
+.donation-panel h2 {
+  margin-bottom: 0.6rem;
+}
+
+.donation-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(0.4rem, 2vw, 0.8rem);
+}
+
+.donation-amount-button {
+  min-height: 60px;
+  padding: 0.6rem 0.3rem;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--cream);
+  color: var(--ink);
+  font-size: clamp(0.95rem, 3.6vw, 1.2rem);
+  font-weight: 800;
+}
+
+.donation-amount-button:hover {
+  border-color: var(--felt-deep);
+}
+
+.donation-amount-button.is-selected {
+  background: var(--mint);
+  border-color: var(--felt-deep);
+  box-shadow: inset 0 0 0 1px var(--felt-deep);
+}
+
+.donation-currency-input {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  padding-left: 1rem;
+  color: var(--ink-soft);
+  background: var(--cream);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  font-weight: 800;
+}
+
+.donation-currency-input:focus-within {
+  outline: 3px solid var(--felt);
+  outline-offset: 3px;
+}
+
+.donation-custom-field .donation-currency-input input {
+  min-height: 48px;
+  border: none;
+  outline: none;
+}
+
+.donation-shell #amount-hint {
+  margin-top: -0.7rem;
+  font-size: 0.93rem;
+}
+
+.donation-panel:has([aria-invalid="true"]) #amount-hint {
+  color: var(--berry);
+  font-weight: 800;
+}
+
+.donation-shell .donation-summary {
+  margin-top: 1.15rem;
+  font-size: 0.94rem;
+  text-align: center;
+  text-wrap: balance;
+}
+
+@media (min-width: 760px) {
+  .host-shell .lobby-setup-grid {
+    grid-template-columns: 1fr 1fr;
+    column-gap: clamp(2rem, 5vw, 4rem);
+  }
+
+  .host-shell .lobby-setup-grid > .lobby-panel:nth-child(2) {
+    align-self: stretch;
+    grid-row: span 2;
+  }
+
+  .host-shell .lobby-setup-grid:has(.lobby-panel:nth-child(2)) > .cta-button {
+    grid-column: 1;
+    width: 100%;
+  }
+
+  .host-shell .lobby-setup-grid > .lobby-panel:only-of-type {
+    grid-column: 1 / -1;
+    width: min(100%, 520px);
+    justify-self: center;
+  }
+
+  .lobby-room-grid {
+    grid-template-columns: 1.65fr 1fr;
+    gap: 3rem;
+  }
+
+  .lobby-seat-controls {
+    grid-column-start: 2;
+  }
+}

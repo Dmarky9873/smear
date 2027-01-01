@@ -40,11 +40,10 @@ export function SiteFooter({
           >
             <BrandLogo
               variant="wordmark"
-              tagline="Pull up a chair"
               loading="lazy"
+              onPaper
             />
           </a>
-          <p>Friendly games, clear rules, and room for everyone.</p>
         </div>
 
         <nav className="smear-site-footer__nav" aria-label="Footer navigation">

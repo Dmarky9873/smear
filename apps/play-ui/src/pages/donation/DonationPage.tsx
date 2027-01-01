@@ -2,7 +2,7 @@ import { useMemo, useState, type FormEvent } from "react";
 
 import { createApiClient } from "@smear/web-core";
 
-import { BrandLogo, SiteFooter } from "../../components/chrome";
+import { SiteFooter } from "../../components/chrome";
 
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL ?? "http://127.0.0.1:8000";
@@ -54,11 +54,7 @@ function getDonationStatus(): "success" | "cancelled" | null {
   return status === "success" || status === "cancelled" ? status : null;
 }
 
-export function DonationPage({
-  onNavigateHome,
-  onNavigatePlay,
-  onNavigateLearn,
-}: DonationPageProps) {
+export function DonationPage(navigation: DonationPageProps) {
   const client = useMemo(
     () => createApiClient({ apiBaseUrl: API_BASE_URL, sessionId: null }),
     [],
@@ -109,34 +105,10 @@ export function DonationPage({
     <main id="main-content" className="public-shell donation-shell">
       <section className="hero-card">
         <div className="hero-card__branding">
-          <BrandLogo className="brand-logo--badge" />
           <div>
             <span className="eyebrow">Support the site</span>
             <h1>Donate to Smear</h1>
           </div>
-        </div>
-        <div className="top-actions">
-          <button
-            type="button"
-            className="ghost-button"
-            onClick={onNavigateHome}
-          >
-            Home
-          </button>
-          <button
-            type="button"
-            className="ghost-button"
-            onClick={onNavigatePlay}
-          >
-            Play
-          </button>
-          <button
-            type="button"
-            className="ghost-button"
-            onClick={onNavigateLearn}
-          >
-            Learn
-          </button>
         </div>
       </section>
 
@@ -157,11 +129,9 @@ export function DonationPage({
       <section className="donation-layout">
         <form className="donation-panel" onSubmit={handleDonationSubmit}>
           <div>
-            <span className="eyebrow">Small donation</span>
-            <h2>Keep the table open</h2>
+            <h2>Choose an amount</h2>
             <p>
-              A few dollars helps cover hosting, bot experiments, and the
-              multiplayer work behind the public Smear table.
+              Your gift helps pay for hosting, multiplayer games and improvements to Shmir.
             </p>
           </div>
 
@@ -206,6 +176,8 @@ export function DonationPage({
                 type="text"
                 inputMode="decimal"
                 placeholder="7.50"
+                aria-invalid={!amountIsValid}
+                aria-describedby="amount-hint"
                 value={customAmount}
                 onChange={(event) => {
                   setCustomAmount(event.target.value);
@@ -215,6 +187,9 @@ export function DonationPage({
             </div>
           </label>
 
+          <p id="amount-hint" aria-live="polite">
+            {amountIsValid ? "Give" : "Enter an amount"} between {formatDonationAmount(DONATION_MIN_CENTS)} and {formatDonationAmount(DONATION_MAX_CENTS)}.
+          </p>
           <button
             type="submit"
             className="cta-button"
@@ -222,39 +197,16 @@ export function DonationPage({
           >
             {isStartingCheckout
               ? "Opening Stripe"
-              : `Donate ${formatDonationAmount(
-                  amountCents ?? selectedAmountCents,
-                )}`}
+              : amountCents === null ? "Donate" : `Donate ${formatDonationAmount(amountCents)}`}
           </button>
         </form>
 
-        <aside className="donation-summary" aria-label="Donation details">
-          <div>
-            <span className="eyebrow">Stripe Checkout</span>
-            <h2>Secure payment</h2>
-            <p>
-              Payments are completed on Stripe. Smear never receives or stores
-              card details.
-            </p>
-          </div>
-          <div className="donation-detail-grid">
-            <div className="donation-detail">
-              <span>Minimum</span>
-              <strong>{formatDonationAmount(DONATION_MIN_CENTS)}</strong>
-            </div>
-            <div className="donation-detail">
-              <span>Suggested</span>
-              <strong>{formatDonationAmount(500)}</strong>
-            </div>
-            <div className="donation-detail">
-              <span>Maximum</span>
-              <strong>{formatDonationAmount(DONATION_MAX_CENTS)}</strong>
-            </div>
-          </div>
-        </aside>
+        <p className="donation-summary">
+          This is a one-time donation. You’ll enter payment details on Stripe.
+        </p>
       </section>
 
-      <SiteFooter />
+      <SiteFooter {...navigation} />
     </main>
   );
 }

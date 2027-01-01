@@ -13,6 +13,7 @@ try:
     from .legacy_omniscient_minimax_one_trick_bot import (
         LegacyOmniscientMinimaxOneTrickPlayer,
     )
+    from .base import BotInformationAccess
 except ImportError:
     from engine import (
         apply_trick_action_for_search,
@@ -23,11 +24,13 @@ except ImportError:
     from .legacy_omniscient_minimax_one_trick_bot import (
         LegacyOmniscientMinimaxOneTrickPlayer,
     )
+    from .base import BotInformationAccess
 
 
 class LegacyHumanInformationMinimaxOneTrickPlayer(
     LegacyOmniscientMinimaxOneTrickPlayer
 ):
+    information_access = BotInformationAccess.FAIR_INFORMATION
     DETERMINIZATION_SAMPLES = 12
 
     def set_match_context(

@@ -9,6 +9,7 @@ try:
     from backend.models import AuctionEvent, AuctionState, Card, Play, RoundState
     from .base import BotPlayer
     from .greedy_bot import GreedyPlayer
+    from .observation import BotObservation
     from .neural_3p_features import (
         encode_auction_candidate,
         encode_auction_state,
@@ -25,6 +26,7 @@ except ImportError:
     from models import AuctionEvent, AuctionState, Card, Play, RoundState
     from bots.base import BotPlayer
     from bots.greedy_bot import GreedyPlayer
+    from bots.observation import BotObservation
     from bots.neural_3p_features import (
         encode_auction_candidate,
         encode_auction_state,
@@ -39,7 +41,12 @@ except ImportError:
 
 
 class NeuralThreePlayerBot(BotPlayer):
-    """A lightweight dependency-free neural bot for 3-player singleton smear."""
+    """A lightweight dependency-free neural bot for 3-player singleton smear.
+
+    Play inference is restricted to information available to the bot.  Its
+    lookahead may continue through consecutive turns taken by the perspective
+    player, but stops before an opponent chooses from a hidden hand.
+    """
 
     MODEL_DIR = Path(__file__).with_name("models")
     MODEL_FILE_V1 = MODEL_DIR / "neural_3p_v1.json"
@@ -218,6 +225,23 @@ class NeuralThreePlayerBot(BotPlayer):
         self._context_target_score = target_score
         self._context_auction_state = auction_state
 
+    def set_match_observation(
+        self,
+        observation: BotObservation,
+    ) -> None:
+        """Update neural match features directly from public observation data."""
+
+        if observation.perspective_player_name != self.name:
+            raise ValueError(
+                f"{self.name} cannot use an observation for "
+                f"{observation.perspective_player_name}"
+            )
+        self._context_player_names = list(observation.player_names)
+        self._context_teams = [tuple(team) for team in observation.teams]
+        self._context_match_scores = observation.match_score_map
+        self._context_target_score = observation.target_score
+        self._context_auction_state = observation.auction.to_state()
+
     def _is_supported_context(
         self,
         *,
@@ -279,7 +303,10 @@ class NeuralThreePlayerBot(BotPlayer):
             round_state,
             Play(round_state.current_player, candidate_card),
         )
-        if successor_round.is_terminal:
+        if successor_round.is_terminal and (
+            not getattr(successor_round, "_information_redacted", False)
+            or getattr(successor_round, "_hidden_card_count", 0) == 0
+        ):
             utility = evaluate_terminal_round_utility(
                 round_state=successor_round,
                 auction_state=self._context_auction_state,
@@ -305,7 +332,10 @@ class NeuralThreePlayerBot(BotPlayer):
         round_state: RoundState,
         perspective_player_name: str,
     ) -> float:
-        if round_state.is_terminal:
+        if round_state.is_terminal and (
+            not getattr(round_state, "_information_redacted", False)
+            or getattr(round_state, "_hidden_card_count", 0) == 0
+        ):
             utility = evaluate_terminal_round_utility(
                 round_state=round_state,
                 auction_state=self._context_auction_state,
@@ -359,6 +389,14 @@ class NeuralThreePlayerBot(BotPlayer):
         perspective_player_name: str,
         remaining_depth: int,
     ) -> float:
+        """Estimate a continuation without consulting an opponent's hand.
+
+        ``RoundState`` contains every player's server-side hand.  Scoring an
+        opponent action from that state would turn this otherwise
+        fair-information bot into an omniscient one.  Treat the first opponent
+        turn as a leaf instead.  Lookahead can still cross a completed trick
+        when the perspective player wins and therefore acts again.
+        """
         if round_state.is_terminal or remaining_depth <= 0:
             return self._estimate_leaf_play_value(
                 round_state=round_state,
@@ -366,6 +404,12 @@ class NeuralThreePlayerBot(BotPlayer):
             )
 
         acting_player_name = round_state.current_player.name
+        if acting_player_name != perspective_player_name:
+            return self._estimate_leaf_play_value(
+                round_state=round_state,
+                perspective_player_name=perspective_player_name,
+            )
+
         legal_cards = ordered_legal_cards(round_state)
         if not legal_cards:
             return self._estimate_leaf_play_value(
@@ -421,6 +465,19 @@ class NeuralThreePlayerBot(BotPlayer):
         if self._fallback_to_greedy:
             return self._ensure_fallback_bot().choose_card(round_state)
         raise ValueError(f"{self._bundle_bot_id} only supports 3-player singleton games")
+
+    def choose_card_from_observation(
+        self,
+        observation: BotObservation,
+    ) -> Card:
+        """Run neural play inference from an explicitly redacted observation."""
+
+        if observation.perspective_player_name != self.name:
+            raise ValueError(
+                f"{self.name} cannot use an observation for "
+                f"{observation.perspective_player_name}"
+            )
+        return self.choose_card(observation.to_legacy_round_state())
 
     def _estimate_auction_successor_value(
         self,
@@ -613,6 +670,19 @@ class NeuralThreePlayerBot(BotPlayer):
         if self._fallback_to_greedy:
             return self._ensure_fallback_bot().choose_auction_action(auction_state)
         raise ValueError(f"{self._bundle_bot_id} only supports 3-player singleton games")
+
+    def choose_auction_action_from_observation(
+        self,
+        observation: BotObservation,
+    ) -> AuctionEvent:
+        """Run neural auction inference from public state plus the bot's hand."""
+
+        if observation.perspective_player_name != self.name:
+            raise ValueError(
+                f"{self.name} cannot use an observation for "
+                f"{observation.perspective_player_name}"
+            )
+        return self.choose_auction_action(observation.auction.to_state())
 
 
 class NeuralThreePlayerV1Bot(NeuralThreePlayerBot):

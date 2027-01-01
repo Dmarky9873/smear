@@ -7,7 +7,15 @@ import random
 import sys
 import time
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Callable
+
+# Direct script execution must use the same package as the bots. Mixing
+# models.AuctionEvent with backend.models.AuctionEvent rejects legal bids
+# when the repository is also on PYTHONPATH.
+if __name__ == "__main__" and not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    __package__ = "backend"
 
 try:
     from .bots.base import BotPlayer
@@ -19,7 +27,11 @@ try:
     )
     from .bots.omniscient_minimax_n_trick_bot import OmniscientMinimaxNTrickPlayer
     from .bots.omniscient_minimax_one_trick_bot import OmniscientMinimaxOneTrickPlayer
-    from .bots.registry import build_ready_bot, get_ready_bot_spec
+    from .bots.registry import (
+        build_ready_bot,
+        get_ready_bot_rating_fingerprint,
+        get_ready_bot_spec,
+    )
     from .gameplay import MatchController, MatchResult
 except ImportError:
     from bots.base import BotPlayer
@@ -31,13 +43,18 @@ except ImportError:
     )
     from bots.omniscient_minimax_n_trick_bot import OmniscientMinimaxNTrickPlayer
     from bots.omniscient_minimax_one_trick_bot import OmniscientMinimaxOneTrickPlayer
-    from bots.registry import build_ready_bot, get_ready_bot_spec
+    from bots.registry import (
+        build_ready_bot,
+        get_ready_bot_rating_fingerprint,
+        get_ready_bot_spec,
+    )
     from gameplay import MatchController, MatchResult
 
 
 TARGET_SCORE = 21
 MAX_PLAYERS = 8
 MIN_PLAYERS = 3
+BENCHMARK_REPORT_SCHEMA = "smear.benchmark.v3"
 BotFactory = Callable[[str], BotPlayer]
 PlayerModelArg = str | type[BotPlayer] | BotFactory | BotPlayer
 
@@ -47,6 +64,44 @@ class ResolvedModelSpec:
     key: str
     label: str
     factory: BotFactory
+    artifact_fingerprint: str | None = None
+
+
+def _ready_bot_artifact_fingerprint(bot_id: str) -> str | None:
+    """Return a registered artifact identity without restricting custom depths."""
+    try:
+        return get_ready_bot_rating_fingerprint(bot_id)
+    except ValueError:
+        return None
+
+
+def _percentile(values: list[float], percentile: float) -> float | None:
+    if not values:
+        return None
+    if not 0.0 <= percentile <= 1.0:
+        raise ValueError("percentile must be between 0 and 1")
+    ordered = sorted(values)
+    if len(ordered) == 1:
+        return ordered[0]
+    position = percentile * (len(ordered) - 1)
+    lower_index = int(position)
+    upper_index = min(lower_index + 1, len(ordered) - 1)
+    fraction = position - lower_index
+    return (
+        ordered[lower_index]
+        + ((ordered[upper_index] - ordered[lower_index]) * fraction)
+    )
+
+
+def _decision_timing_summary(values: list[float]) -> dict[str, float | int | None]:
+    return {
+        "count": len(values),
+        "total_seconds": sum(values),
+        "average_seconds": (sum(values) / len(values)) if values else None,
+        "p50_seconds": _percentile(values, 0.50),
+        "p95_seconds": _percentile(values, 0.95),
+        "max_seconds": max(values) if values else None,
+    }
 
 
 def _parse_minimax_bot_id(bot_id: str) -> tuple[str, int] | None:
@@ -81,6 +136,9 @@ def _build_minimax_resolved_spec(family: str, depth: int) -> ResolvedModelSpec:
                 factory=lambda player_name: HumanInformationMinimaxOneTrickPlayer(
                     player_name
                 ),
+                artifact_fingerprint=_ready_bot_artifact_fingerprint(
+                    "one-trick-minmax"
+                ),
             )
         return ResolvedModelSpec(
             key=f"{depth}-trick-minmax",
@@ -88,6 +146,9 @@ def _build_minimax_resolved_spec(family: str, depth: int) -> ResolvedModelSpec:
             factory=lambda player_name, depth=depth: HumanInformationMinimaxNTrickPlayer(
                 player_name,
                 depth=depth,
+            ),
+            artifact_fingerprint=_ready_bot_artifact_fingerprint(
+                f"{depth}-trick-minmax"
             ),
         )
 
@@ -99,6 +160,9 @@ def _build_minimax_resolved_spec(family: str, depth: int) -> ResolvedModelSpec:
                 factory=lambda player_name: OmniscientMinimaxOneTrickPlayer(
                     player_name
                 ),
+                artifact_fingerprint=_ready_bot_artifact_fingerprint(
+                    "o-one-trick-minmax"
+                ),
             )
         return ResolvedModelSpec(
             key=f"o-{depth}-trick-minmax",
@@ -106,6 +170,9 @@ def _build_minimax_resolved_spec(family: str, depth: int) -> ResolvedModelSpec:
             factory=lambda player_name, depth=depth: OmniscientMinimaxNTrickPlayer(
                 player_name,
                 depth=depth,
+            ),
+            artifact_fingerprint=_ready_bot_artifact_fingerprint(
+                f"o-{depth}-trick-minmax"
             ),
         )
 
@@ -131,6 +198,7 @@ def _resolve_model_spec(
                 bot_id,
                 player_name,
             ),
+            artifact_fingerprint=get_ready_bot_rating_fingerprint(spec.id),
         )
 
     if isinstance(model, BotPlayer):
@@ -159,7 +227,20 @@ def _resolve_model_spec(
                 )
             return controller
 
-        return ResolvedModelSpec(key=label, label=label, factory=_factory)
+        artifact_fingerprint = getattr(model, "artifact_fingerprint", None)
+        if artifact_fingerprint is not None and not isinstance(
+            artifact_fingerprint,
+            str,
+        ):
+            raise TypeError(
+                f"model factory '{label}' artifact_fingerprint must be a string"
+            )
+        return ResolvedModelSpec(
+            key=label,
+            label=label,
+            factory=_factory,
+            artifact_fingerprint=artifact_fingerprint,
+        )
 
     raise TypeError(f"unsupported model type: {type(model)!r}")
 
@@ -399,6 +480,19 @@ def benchmark_models(
     team_members_by_name = {" / ".join(team): team for team in teams}
     model_label_by_key = {
         model_spec.key: model_spec.label for model_spec in model_specs}
+    model_artifact_fingerprints: dict[str, str | None] = {}
+    for model_spec in model_specs:
+        previous_fingerprint = model_artifact_fingerprints.get(model_spec.key)
+        if (
+            model_spec.key in model_artifact_fingerprints
+            and previous_fingerprint != model_spec.artifact_fingerprint
+        ):
+            raise ValueError(
+                f"model key '{model_spec.key}' resolved to multiple artifacts"
+            )
+        model_artifact_fingerprints[model_spec.key] = (
+            model_spec.artifact_fingerprint
+        )
     seat_counts: dict[str, int] = {}
     for model_spec in model_specs:
         seat_counts[model_spec.key] = seat_counts.get(model_spec.key, 0) + 1
@@ -415,6 +509,16 @@ def benchmark_models(
 
     draws = 0
     total_rounds = 0
+    auction_decision_seconds: list[float] = []
+    play_decision_seconds: list[float] = []
+    auction_decision_seconds_by_model: dict[str, list[float]] = {
+        model_key: []
+        for model_key in model_results
+    }
+    play_decision_seconds_by_model: dict[str, list[float]] = {
+        model_key: []
+        for model_key in model_results
+    }
     team_model_specs = _build_team_model_specs(
         player_names, model_specs, teams)
 
@@ -424,6 +528,31 @@ def benchmark_models(
     else:
         fair_assignments = [tuple(team_model_specs)]
         effective_seed = seed
+
+    fair_seed_blocks: list[dict] | None = None
+    if fair:
+        assignment_count = len(fair_assignments)
+        fair_seed_blocks = []
+        for block_index, block_start in enumerate(range(0, n, assignment_count)):
+            games_scheduled = min(assignment_count, n - block_start)
+            fair_seed_blocks.append(
+                {
+                    "seed": effective_seed + block_index,
+                    "games_played": games_scheduled,
+                    "assignment_count": assignment_count,
+                    "complete": games_scheduled == assignment_count,
+                    "assignment_indices": [],
+                    "draws": 0,
+                    "models": {
+                        model_key: {
+                            "label": model_label_by_key[model_key],
+                            "games_won": 0.0,
+                            "win_percentage": 0.0,
+                        }
+                        for model_key in model_results
+                    },
+                }
+            )
 
     assignment_game_counts = [0 for _ in fair_assignments]
     for simulation_index in range(n):
@@ -482,10 +611,31 @@ def benchmark_models(
         )
         simulator = Simulator(controller)
         match_result = simulator.run_match(alpha)
+        fair_seed_block = (
+            fair_seed_blocks[simulation_index // len(fair_assignments)]
+            if fair_seed_blocks is not None
+            else None
+        )
+        if fair_seed_block is not None:
+            fair_seed_block["assignment_indices"].append(assignment_index + 1)
         total_rounds += match_result.rounds_played
+        auction_decision_seconds.extend(match_result.auction_decision_seconds)
+        play_decision_seconds.extend(match_result.play_decision_seconds)
+        for player_name, decision_seconds in match_result.auction_decision_timings:
+            model_key = current_model_key_by_player[player_name]
+            auction_decision_seconds_by_model[model_key].append(
+                decision_seconds
+            )
+        for player_name, decision_seconds in match_result.play_decision_timings:
+            model_key = current_model_key_by_player[player_name]
+            play_decision_seconds_by_model[model_key].append(
+                decision_seconds
+            )
 
         if match_result.is_draw:
             draws += 1
+            if fair_seed_block is not None:
+                fair_seed_block["draws"] += 1
         else:
             try:
                 winning_player_names = {
@@ -507,6 +657,8 @@ def benchmark_models(
             win_share = 1.0 / len(winning_model_keys)
             for model_key in winning_model_keys:
                 model_results[model_key]["games_won"] += win_share
+                if fair_seed_block is not None:
+                    fair_seed_block["models"][model_key]["games_won"] += win_share
 
         if show_progress:
             _render_progress_bar(simulation_index + 1, n, label=progress_label)
@@ -519,7 +671,78 @@ def benchmark_models(
 
     for model_key, stats in model_results.items():
         stats["win_percentage"] = (stats["games_won"] / n) * 100
+    if fair_seed_blocks is not None:
+        for block in fair_seed_blocks:
+            block_games = block["games_played"]
+            for stats in block["models"].values():
+                stats["win_percentage"] = (
+                    (stats["games_won"] / block_games) * 100
+                )
 
+    all_decision_seconds = [
+        *auction_decision_seconds,
+        *play_decision_seconds,
+    ]
+    fair_schedule_summary = (
+        {
+            "strategy": "rotations_and_reversals",
+            "assignment_count": len(fair_assignments),
+            "fully_balanced": n % len(fair_assignments) == 0,
+            "assignments": assignment_summaries,
+        }
+        if fair
+        else None
+    )
+    evaluation_provenance = {
+        "report_schema": BENCHMARK_REPORT_SCHEMA,
+        "rules": {
+            "alpha": alpha,
+            "target_score": TARGET_SCORE,
+        },
+        "players": {
+            "count": len(model_specs),
+            "names": list(player_names),
+            "team_size": team_size,
+            "three_player": three_player,
+        },
+        "comparison_mode": "fair" if fair else "standard",
+        "root_seed": effective_seed,
+        "model_keys": sorted(model_results),
+        "model_artifact_fingerprints": {
+            model_key: model_artifact_fingerprints[model_key]
+            for model_key in sorted(model_results)
+        },
+        "fair_schedule": (
+            {
+                "strategy": fair_schedule_summary["strategy"],
+                "assignment_count": fair_schedule_summary[
+                    "assignment_count"
+                ],
+                "assignments": [
+                    {
+                        "assignment_index": assignment["assignment_index"],
+                        "seat_models": [
+                            {
+                                "player_name": seat["player_name"],
+                                "model_key": seat["model_key"],
+                            }
+                            for seat in assignment["seat_models"]
+                        ],
+                        "teams": [
+                            {
+                                "player_names": list(team["player_names"]),
+                                "model_keys": list(team["model_keys"]),
+                            }
+                            for team in assignment["teams"]
+                        ],
+                    }
+                    for assignment in fair_schedule_summary["assignments"]
+                ],
+            }
+            if fair_schedule_summary is not None
+            else None
+        ),
+    }
     return {
         "games_played": n,
         "alpha": alpha,
@@ -536,18 +759,34 @@ def benchmark_models(
         ),
         "games_per_second": games_per_second,
         "rounds_per_second": rounds_per_second,
+        "bot_decision_timing": {
+            "all": _decision_timing_summary(all_decision_seconds),
+            "auction": _decision_timing_summary(auction_decision_seconds),
+            "play": _decision_timing_summary(play_decision_seconds),
+        },
+        "bot_decision_timing_by_model": {
+            model_key: {
+                "label": model_label_by_key[model_key],
+                "all": _decision_timing_summary(
+                    [
+                        *auction_decision_seconds_by_model[model_key],
+                        *play_decision_seconds_by_model[model_key],
+                    ]
+                ),
+                "auction": _decision_timing_summary(
+                    auction_decision_seconds_by_model[model_key]
+                ),
+                "play": _decision_timing_summary(
+                    play_decision_seconds_by_model[model_key]
+                ),
+            }
+            for model_key in model_results
+        },
         "seat_models": canonical_seat_models,
         "teams": canonical_teams,
-        "fair_schedule": (
-            {
-                "strategy": "rotations_and_reversals",
-                "assignment_count": len(fair_assignments),
-                "fully_balanced": n % len(fair_assignments) == 0,
-                "assignments": assignment_summaries,
-            }
-            if fair
-            else None
-        ),
+        "fair_schedule": fair_schedule_summary,
+        "fair_seed_blocks": fair_seed_blocks,
+        "evaluation_provenance": evaluation_provenance,
         "draws": draws,
         "draw_percentage": (draws / n) * 100,
         "average_rounds_played": total_rounds / n,

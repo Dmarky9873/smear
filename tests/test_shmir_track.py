@@ -22,13 +22,37 @@ class TrackerTests(unittest.TestCase):
         now = "2026-12-31T23:00:00Z"
         initial = dict(generation=0, date=now, selected=0, trainingMatches=0,
                        fixed=self.fixed, fresh=None, model=track.model_hash(self.parent))
-        self.history = dict(version=1, policy="test-policy", baseline=self.fixed,
+        self.history = dict(version=2, policy="test-policy", opponent="shmir", copies=2,
                             updated=now, generations=[initial])
         self.checkpoint = self.data / "checkpoint.json"
         self.log = self.data / "history.json"
         self.checkpoint.write_text(json.dumps(self.parent))
         self.log.write_text(json.dumps(self.history))
         self.enterContext(patch.object(track, "policy_hash", return_value="test-policy"))
+
+    @patch.object(track, "benchmark")
+    def test_initial_batch_plays_each_distinct_network_only_once(self, benchmark):
+        self.checkpoint.unlink()
+        self.log.unlink()
+        seeds = []
+        started = deepcopy(self.parent)
+        for i in range(7):
+            if i:
+                if i == 2:
+                    started["network"][0][0] += 0.01
+                started["evolution"] = dict(generation=i, selected=int(i == 2),
+                                            scores=[dict(matches=42)] * 5)
+            seeds.append(dict(date=self.history["updated"], checkpoint=deepcopy(started)))
+        (self.data / "initial.json").write_text(json.dumps(seeds))
+        benchmark.return_value = (self.fixed, None)
+        track.bootstrap(self.data, 2)
+        self.assertEqual(benchmark.call_count, 2)
+        history = json.loads(self.log.read_text())
+        self.assertEqual(history["opponent"], "shmir")
+        self.assertEqual(len(history["generations"]), 7)
+        track.validate(history, json.loads(self.checkpoint.read_text()))
+        with self.assertRaises(FileExistsError):
+            track.bootstrap(self.data, 2)
 
     def test_worker_uses_snapshot_without_changing_installed_model(self):
         mutated = deepcopy(self.parent)
@@ -42,7 +66,7 @@ class TrackerTests(unittest.TestCase):
         def play_all(play, matches, chunksize):
             self.assertIs(play, track._play)
             for m in matches:
-                self.assertEqual((m.candidate, m.opponent), ("shmir-v3", "optimal-bot"))
+                self.assertEqual((m.candidate, m.opponent), ("shmir-v3", "shmir"))
                 self.assertEqual((m.players, m.team_size, m.max_rounds, m.timeout), (3, 1, 100, 360))
                 yield dict(event="match", seed=m.seed, candidate_team=m.candidate_team,
                            opponent=m.opponent, outcome=["win", "draw", "loss"][m.candidate_team])
@@ -61,15 +85,15 @@ class TrackerTests(unittest.TestCase):
                 self.assertEqual(fresh, dict(matches=24, draws=8, wins=8))
                 matches = pool.return_value.__enter__.return_value.map.call_args.args[1]
                 seeds = {m.seed for m in matches}
-                self.assertTrue(set(range(8510000, 8510016)) <= seeds)
+                self.assertTrue(set(range(8700000, 8700016)) <= seeds)
                 self.assertTrue(seeds.isdisjoint(range(track._seed(gen), track._seed(gen) + 18)))
                 generations.append(seeds)
-            self.assertEqual(generations[0] & generations[1], set(range(8510000, 8510016)))
+            self.assertEqual(generations[0] & generations[1], set(range(8700000, 8700016)))
 
     def test_incomplete_panel_rejected_even_if_count_looks_right(self):
-        rows = [dict(event="match", opponent="optimal-bot", candidate_team=seat,
+        rows = [dict(event="match", opponent="shmir", candidate_team=seat,
                      seed=seed, outcome="win")
-                for seed in range(8510000, 8510016) for seat in range(3)]
+                for seed in range(8700000, 8700016) for seat in range(3)]
         self.assertEqual(track.fixed_counts([{"event": "manifest"}, *rows, {"event": "summary"}]),
                          dict(matches=48, draws=0, wins=48))
         for bad in (rows[:-1], [*rows[:-1], rows[0]], [*rows[:-1], dict(rows[-1], outcome="timeout")]):
@@ -79,7 +103,8 @@ class TrackerTests(unittest.TestCase):
     def test_drift_corruption_and_missing_panel_stop_before_training(self):
         for stale in (
             dict(self.history, policy="other-rules"),
-            dict(self.history, baseline=dict(self.fixed, wins=49)),
+            dict(self.history, opponent="optimal-bot"),
+            dict(self.history, copies=1),
             dict(self.history, generations=[]),
             dict(self.history, generations=[dict(self.history["generations"][0], generation=3)]),
         ):

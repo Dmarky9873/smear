@@ -1,6 +1,6 @@
 # Shmir evolution
 
-This branch keeps the experimental policy and simulator separate from the live game. The default branch schedules GitHub Actions with a pinned revision. The [history branch](https://github.com/Dmarky9873/smear/tree/shmir-history) contains only results and the winner's weights. The [workflow](https://github.com/Dmarky9873/smear/actions/workflows/shmir-evolution.yml) updates both files in one push. Nothing here promotes a winner to live tables.
+This branch keeps the experimental policy and simulator separate from the live game. The default branch schedules GitHub Actions with a pinned revision. The [history branch](https://github.com/Dmarky9873/smear/tree/shmir-history) contains only synthetic results and model checkpoints. The [workflow](https://github.com/Dmarky9873/smear/actions/workflows/shmir-evolution.yml) updates both files in one push. Nothing here promotes a winner to live tables.
 
 ## What changes
 
@@ -8,7 +8,7 @@ An eight-unit neural network scores the public scoreboard and the next dealer or
 
 The first six generations began from a model trained on 1,296 simulated matches. No human hand histories are needed. Each generation compares the current network and two pairs of mirrored mutations. Each plays 42 matches across three layouts against the original network, the parent and V2. Selection uses the mean of the three layout win rates, with no credit for draws. The parent survives ties. This fast screen evaluates the network directly with eight samples per decision.
 
-The selected policy then plays the full V3 search against **two** Optimal bots. It uses each seat once per deal sequence, with a separate random stream for decisions. The fixed test uses seeds 8510000–8510015. The live V2 reference used these same seeds. Each scheduled generation g draws selection seeds beginning at 56000000 + 100g and eight fresh evaluation seeds 50 places later. Optimal results never affect selection. Generations 0 through 6 have fixed results only. Unchanged networks in that batch reuse their fixed test scores.
+The selected policy then plays the full V3 search against **two** copies of Shmir V2, the non-neural bot from the live game. It uses each seat once per deal sequence, with a separate random stream for decisions. The fixed test uses seeds 8700000–8700015. With one seat against two copies, the equal-strength reference is one third in the absence of draws. Each scheduled generation g draws selection seeds beginning at 56000000 + 100g and eight fresh evaluation seeds 50 places later. The full test results never affect selection. V2 also appears in the separate reduced-budget selection pool, so these are new deals against a familiar opponent. Generations 0 through 6 have fixed results only. Unchanged networks in that batch reuse their fixed test scores.
 
 A change of a single win is 2.08 percentage points on the fixed benchmark and 4.17 on fresh deals. Outcomes from different seats on the same sequence are correlated. Use several generations of fresh results and a separate paired tournament before making any release decision.
 

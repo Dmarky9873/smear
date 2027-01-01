@@ -1,10 +1,10 @@
-"""Advance one generation and measure the selected policy against Optimal.
+"""Advance one generation and measure the selected policy against Shmir V2.
 
 Run with python -m backend.shmir_track --data PATH --workers 2 in a fresh
 checkout of the code, with PATH pointing at a separate tracking checkout.
 Only the checkpoint and summary history in PATH are updated. Publish the two
-files in a single commit, only on success. Never use the Optimal results
-to select a genome.
+files in a single commit, only on success. Full-budget test results never
+influence training or selection.
 """
 
 from __future__ import annotations
@@ -22,9 +22,9 @@ from . import bot_benchmark, shmir_evolve
 from .bots import shmir_neural
 from .bots.registry import get_ready_bot_rating_fingerprint
 
-FIXED_SEED, FIXED_BLOCKS, FRESH_BLOCKS = 8510000, 16, 8
+FIXED_SEED, FIXED_BLOCKS, FRESH_BLOCKS = 8700000, 16, 8
 PAIRS, SIGMA, BLOCKS, SAMPLES = 2, 0.10, 6, 8
-CANDIDATE, OPTIMAL = "shmir-v3", "optimal-bot"
+CANDIDATE, OPPONENT = "shmir-v3", "shmir"
 
 
 def policy_hash() -> str:
@@ -32,7 +32,7 @@ def policy_hash() -> str:
     config = (FIXED_SEED, FIXED_BLOCKS, FRESH_BLOCKS, PAIRS, SIGMA, BLOCKS,
               SAMPLES, shmir_evolve.LAYOUTS, bot_benchmark.TARGET_SCORE)
     digest = sha256(json.dumps(config).encode())
-    for key in (CANDIDATE, OPTIMAL, "shmir"):
+    for key in (CANDIDATE, OPPONENT):
         digest.update(get_ready_bot_rating_fingerprint(key).encode())
     for name in ("gameplay.py", "card_utils.py", "bot_benchmark.py", "shmir_evolve.py"):
         digest.update(Path(__file__).with_name(name).read_bytes())
@@ -53,7 +53,7 @@ def _counts(rows, first: int, blocks: int) -> dict:
     missing = {(seed, seat) for seed in range(first, first + blocks) for seat in range(3)}
     wins = draws = 0
     for row in rows:
-        if row["event"] != "match" or row["opponent"] != OPTIMAL:
+        if row["event"] != "match" or row["opponent"] != OPPONENT:
             continue
         if not first <= row["seed"] < first + blocks:
             continue
@@ -85,21 +85,21 @@ def _play(match: bot_benchmark.Match) -> dict:
 
 def _seed(generation: int) -> int:
     # Reserve a separate range per generation. The 18 training seeds start at
-    # offset zero and the eight fresh Optimal seeds start at offset 50.
+    # offset zero and the eight fresh Shmir V2 seeds start at offset 50.
     if type(generation) is not int or generation < 0:
         raise ValueError("expected a non-negative generation number")
     return 56000000 + 100 * generation
 
 
 def benchmark(checkpoint: Path, workers: int, fresh_generation: int | None = None):
-    """Play full search against two Optimal bots on fixed and optional fresh deals."""
+    """Play full search against two copies of the original, non-neural Shmir V2 on fixed and optional fresh deals."""
     model_hash(json.loads(checkpoint.read_text(encoding="utf-8")))
     seeds = list(range(FIXED_SEED, FIXED_SEED + FIXED_BLOCKS))
     if fresh_generation is not None:
         first = _seed(fresh_generation) + 50
         seeds.extend(range(first, first + FRESH_BLOCKS))
     matches = [
-        bot_benchmark.Match(CANDIDATE, OPTIMAL, seed, seat, 3, 1, False, 100, 360)
+        bot_benchmark.Match(CANDIDATE, OPPONENT, seed, seat, 3, 1, False, 100, 360)
         for seed in seeds for seat in range(3)
     ]
     with get_context("spawn").Pool(workers, _setup_worker, (checkpoint.resolve(),)) as pool:
@@ -112,7 +112,7 @@ def _check_counts(counts: dict, blocks: int) -> None:
     if not isinstance(counts, dict) or any(
         type(counts.get(k)) is not int or counts[k] < 0 for k in ("wins", "draws", "matches")
     ) or counts["matches"] != 3 * blocks or counts["wins"] + counts["draws"] > counts["matches"]:
-        raise ValueError("invalid Optimal panel counts")
+        raise ValueError("invalid Shmir V2 panel counts")
 
 
 def _check_date(value: str) -> None:
@@ -122,10 +122,11 @@ def _check_date(value: str) -> None:
 
 def validate(history: dict, checkpoint: dict) -> None:
     """Reject partial histories and mismatched restarts before doing expensive work."""
-    if history.get("version") != 1 or history.get("policy") != policy_hash():
+    if history.get("version") != 2 or history.get("policy") != policy_hash():
         raise ValueError("history schema or policy changed, start a new comparison series")
     _check_date(history["updated"])
-    _check_counts(history["baseline"], FIXED_BLOCKS)
+    if history.get("opponent") != OPPONENT or history.get("copies") != 2:
+        raise ValueError("expected two Shmir V2 opponents")
     rows = history["generations"]
     if not isinstance(rows, list) or not rows:
         raise ValueError("an initial generation is required")
@@ -167,6 +168,49 @@ def _evolve(parent: dict, generation: int, workers: int, output: Path) -> dict:
     selected = max(range(len(population)), key=lambda i: scores[i]["fitness"])
     details = dict(generation=generation, seed=seed, sigma=SIGMA, selected=selected, scores=scores)
     return dict(format=shmir_neural.FORMAT, bidnet=True, network=population[selected], evolution=details)
+
+
+def bootstrap(data: Path, workers: int) -> None:
+    """Measure the six offline generations once. Never import training wins as test wins."""
+    history_path = data / "history.json"
+    checkpoint_path = data / "checkpoint.json"
+    if history_path.exists() or checkpoint_path.exists():
+        raise FileExistsError("refusing to replace existing results")
+    seeds = json.loads((data / "initial.json").read_text(encoding="utf-8"))
+    if len(seeds) != 7:
+        raise ValueError("expected founder and six offline generations")
+    founder = json.loads(shmir_neural.MODEL_PATH.read_text(encoding="utf-8"))
+    if model_hash(seeds[0]["checkpoint"]) != model_hash(founder):
+        raise ValueError("unexpected founder")
+    history = dict(version=2, policy=policy_hash(), opponent=OPPONENT, copies=2, generations=[])
+    measured = {}
+    with TemporaryDirectory(dir=data) as staging:
+        temp = Path(staging)
+        for i, seed in enumerate(seeds):
+            checkpoint = seed["checkpoint"]
+            key = model_hash(checkpoint)
+            details = checkpoint.get("evolution", {})
+            if i and details.get("generation") != i:
+                raise ValueError("unordered checkpoint series")
+            if key not in measured:
+                path = temp / f"model-{i}.json"
+                shmir_evolve._save(path, checkpoint)
+                measured[key], _ = benchmark(path, workers)
+            row = dict(generation=i, date=seed["date"], selected=details.get("selected", 0),
+                       trainingMatches=sum(score["matches"] for score in details.get("scores", [])),
+                       fixed=measured[key], fresh=None, model=key)
+            history["generations"].append(row)
+            print(f"Generation {i}: {measured[key]}", flush=True)
+        history["updated"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        validate(history, checkpoint)
+        shmir_evolve._save(temp / "checkpoint.json", checkpoint)
+        shmir_evolve._save(temp / "history.json", history)
+        (temp / "checkpoint.json").replace(checkpoint_path)
+        try:
+            (temp / "history.json").replace(history_path)
+        except OSError:
+            checkpoint_path.unlink()
+            raise
 
 
 def advance(data: Path, workers: int) -> dict:
@@ -215,6 +259,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.workers < 1:
         parser.error("--workers must be positive")
+    if not (args.data / "history.json").exists():
+        bootstrap(args.data, args.workers)
     print(json.dumps(advance(args.data, args.workers), indent=2))
 
 

@@ -12,7 +12,7 @@ from unittest.mock import patch
 from backend import shmir_relay as relay
 
 
-def simulate(data, workers, runner):
+def simulate(data, workers, runner, progress=None):
     path = data / "history.json"
     history = json.loads(path.read_bytes())
     g = len(history["generations"])
@@ -90,7 +90,7 @@ class RelayTests(unittest.TestCase):
         self.assertFalse(self.read("runner.json")["active"])
 
     def test_stop_during_generation_keeps_previous_checkpoint(self):
-        def stop_second(data, workers, runner):
+        def stop_second(data, workers, runner, progress=None):
             row = simulate(data, workers, runner)
             if row["generation"] == 2:
                 self.stop.touch()
@@ -119,6 +119,83 @@ class RelayTests(unittest.TestCase):
         self.assertEqual(len(pushes), 2)
         self.assertEqual(self.read("checkpoint.json")["generation"], 1)
         self.assertFalse(self.read("runner.json")["active"])
+
+    def test_progress_is_bounded_status_only_and_resets_for_next_generation(self):
+        def play(data, workers, runner, progress):
+            row = simulate(data, workers, runner)
+            g = row["generation"]
+            start = self.read("runner.json")
+            self.assertEqual((start["generation"], start["completed"], start["total"]), (g, 0, 282))
+            self.assertEqual(start["startedAt"], start["updated"])
+            for i in range(1, 283):
+                progress(i)
+                if i in (105, 210, 240, 264):
+                    state = self.read("runner.json")
+                    self.assertEqual(state["completed"], i)
+                    self.assertEqual(state["startedAt"], start["startedAt"])
+                    self.assertEqual(self.git(self.bare, "diff", "--name-only", "HEAD~1", "HEAD"), "runner.json")
+                    self.assertEqual(len(self.read("history.json")["generations"]), g)
+            if g == 2:
+                self.stop.touch()
+            return row
+
+        self.advance.side_effect = play
+        relay.run(self.one, "mac", 8, stop_file=self.stop)
+        final = self.read("runner.json")
+        self.assertFalse(final["active"])
+        self.assertEqual(final["completed"], 282)
+        self.assertEqual(self.git(self.bare, "rev-list", "--count", "HEAD"), "12")
+
+    def test_lost_progress_connection_keeps_the_completed_generation(self):
+        def play(data, workers, runner, progress):
+            def offline(directory, *args):
+                if args[0] in ("push", "ls-remote"):
+                    raise RuntimeError("offline")
+                return self.git(directory, *args)
+
+            with patch.object(relay, "_git", side_effect=offline):
+                progress(105)
+            self.assertEqual(self.read("runner.json")["completed"], 0)
+            progress(210)
+            self.assertEqual(self.read("runner.json")["completed"], 210)
+            return simulate(data, workers, runner)
+
+        self.advance.side_effect = play
+        relay.run(self.two, "github", 4)
+        self.assertEqual(self.read("checkpoint.json")["generation"], 1)
+        self.assertFalse(self.read("runner.json")["active"])
+        self.assertEqual(self.git(self.two, "branch", "--show-current"), relay.BRANCH)
+
+    def test_new_owner_cannot_be_overwritten_by_late_progress(self):
+        def play(data, workers, runner, progress):
+            self.git(self.two, "pull", "--ff-only", "origin", relay.REF)
+            self.assertTrue(relay._publish(self.two, dict(runner="mac", lease_id="next"), True, 1))
+            progress(105)
+            self.fail("did not stop after losing lease")
+
+        self.advance.side_effect = play
+        with patch.object(relay, "LEASE", relay.timedelta(minutes=-1)):
+            relay.run(self.one, "github", 4)
+        self.assertEqual(self.read("runner.json")["lease_id"], "next")
+        self.assertEqual(self.read("checkpoint.json"), {})
+
+    def test_stop_during_progress_releases_without_publishing_partial_game(self):
+        def play(data, workers, runner, progress):
+            def stop_in_git(directory, *args):
+                if args[0] == "push":
+                    self.stop.touch()
+                    time.sleep(1.1)
+                return self.git(directory, *args)
+
+            with patch.object(relay, "_git", side_effect=stop_in_git):
+                progress(105)
+            self.fail("did not stop after publishing progress")
+
+        self.advance.side_effect = play
+        relay.run(self.one, "mac", 8, stop_file=self.stop)
+        self.assertFalse(self.read("runner.json")["active"])
+        self.assertEqual(self.read("runner.json")["generation"], 0)
+        self.assertEqual(self.read("checkpoint.json"), {})
 
     def test_invalid_checkpoint_and_bad_foreign_checkout_fail_closed(self):
         with patch.object(relay, "ORIGINS", set()), self.assertRaises(RuntimeError):

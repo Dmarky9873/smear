@@ -26,6 +26,7 @@ from . import shmir_track as track
 BRANCH = "shmir-history"
 REF = "refs/heads/" + BRANCH
 LEASE = timedelta(minutes=35)
+MILESTONES = (105, 210, 240, 264)
 ORIGINS = {
     prefix + "dmarky9873/smear" + suffix
     for prefix in ("git@github.com:", "https://github.com/", "ssh://git@github.com/")
@@ -73,11 +74,21 @@ def _stamp(value):
     return value.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def _publish(data, lease, active, generation, result=None):
+def _publish(data, lease, active, generation, result=None, *, completed=0):
     """Use a detached candidate so losing a race leaves the branch untouched."""
     parent = _git(data, "rev-parse", "HEAD")
     now = datetime.now(timezone.utc)
+    finished = not active and result is not None
+    started = _stamp(now)
+    if completed or finished:
+        previous = json.loads((data / "runner.json").read_bytes())
+        if (previous["generation"] != generation or previous["lease_id"] != lease["lease_id"]
+                or not previous["active"]):
+            raise RuntimeError("unexpected generation or owner")
+        started = previous["startedAt"]
     state = dict(lease, active=active, generation=generation + int(active and result is not None),
+                 startedAt=started, updated=_stamp(now), total=track.TOTAL_GAMES,
+                 completed=track.TOTAL_GAMES if finished else completed,
                  expires=_stamp(now + LEASE if active else now))
     paths = ["runner.json"]
     _git(data, "switch", "--quiet", "--detach")
@@ -96,6 +107,8 @@ def _publish(data, lease, active, generation, result=None):
     if set(paths) != set(staged):
         raise RuntimeError("unexpected staged results")
     action = "Record" if result else "Claim" if active else "Release"
+    if completed:
+        action = f"Report {completed} games for"
     _git(data, "commit", "--quiet", "-m", f"{action} Shmir generation {generation} ({lease['runner']})")
     candidate = _git(data, "rev-parse", "HEAD")
     try:
@@ -103,7 +116,18 @@ def _publish(data, lease, active, generation, result=None):
         won = True
     except RuntimeError:
         # Reconcile a dropped response before treating the push as rejected.
-        remote = _git(data, "ls-remote", "--exit-code", "origin", REF).split()[0]
+        try:
+            remote = _git(data, "ls-remote", "--exit-code", "origin", REF).split()[0]
+        except RuntimeError:
+            if not completed:
+                raise
+            remote = None
+        if completed and remote in (None, parent):
+            # Only an existing owner can queue status. Keep the candidate
+            # detached so the next ordinary push includes it, or loses to a
+            # newer owner without touching the last confirmed local branch.
+            print("Progress update deferred until the next push.", flush=True)
+            return True
         if remote == parent:
             raise
         won = remote == candidate
@@ -111,6 +135,10 @@ def _publish(data, lease, active, generation, result=None):
     if won:
         _git(data, "merge", "--quiet", "--ff-only", candidate)
     return won
+
+
+class _LostLease(Exception):
+    pass
 
 
 class _Stop:
@@ -170,17 +198,32 @@ def run(data: Path, runner: str, workers: int, once: bool = False, stop_file: Pa
                     return
                 continue
             owned = True
+
+            def progress(completed):
+                nonlocal owned
+                if completed not in MILESTONES:
+                    return
+                stop.playing = False
+                owned = False
+                if not _publish(data, lease, True, generation, completed=completed):
+                    raise _LostLease
+                owned = True
+                print(f"Generation {generation} · {completed}/{track.TOTAL_GAMES} games.", flush=True)
+                if stop.pending():
+                    raise KeyboardInterrupt
+                stop.playing = True
+
             try:
                 while not stop.pending():
                     print(f"Playing generation {generation} on {runner}…", flush=True)
-                    # Interrupted or failed work never touches the shared files.
+                    # Only status is shared until all games finish and validate.
                     with TemporaryDirectory(prefix="shmir-run-") as directory:
                         draft = Path(directory)
                         for name in ("history.json", "checkpoint.json"):
                             shutil.copyfile(data / name, draft / name)
                         stop.playing = True
                         try:
-                            current = track.advance(draft, workers, runner=runner)
+                            current = track.advance(draft, workers, runner=runner, progress=progress)
                         finally:
                             stop.playing = False
                         if current["generation"] != generation:
@@ -197,6 +240,10 @@ def run(data: Path, runner: str, workers: int, once: bool = False, stop_file: Pa
                         if not more:
                             return
                         generation += 1
+            except _LostLease:
+                print("Another runner advanced the branch during training.", flush=True)
+                if runner == "github":
+                    return
             except KeyboardInterrupt:
                 return
             finally:

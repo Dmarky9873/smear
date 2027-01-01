@@ -10,6 +10,7 @@ influence training or selection.
 from __future__ import annotations
 
 import argparse
+from collections.abc import Callable
 from datetime import datetime, timezone
 from hashlib import sha256
 import json
@@ -26,6 +27,10 @@ from .bots.registry import get_ready_bot_rating_fingerprint
 FIXED_SEED, FIXED_BLOCKS, FRESH_BLOCKS = 8700000, 16, 8
 PAIRS, SIGMA, BLOCKS, SAMPLES = 2, 0.10, 6, 8
 CANDIDATE, OPPONENT = "shmir-v3", "shmir"
+TRAINING_GAMES = BLOCKS * (1 + 2 * PAIRS) * sum(len(set(u)) for u in shmir_evolve.LAYOUTS)
+TOTAL_GAMES = TRAINING_GAMES + 3 * (FIXED_BLOCKS + FRESH_BLOCKS)
+Progress = Callable[[int], None]
+
 # Only this screened-policy upgrade preserves the existing full-budget test.
 ORIGINAL_SCREEN = "3feda316a14e4f2fdeef5fcaf2cf86ea5124f7929dae23e1c836f1a8490ab8be"
 GUARDED_SCREEN = "e0093d47724661e7c998cf39699e11c7035a68afe8a3fa122b6a9e410b8748f0"
@@ -101,7 +106,18 @@ def _seed(generation: int) -> int:
     return 56000000 + 100 * generation
 
 
-def benchmark(checkpoint: Path, workers: int, fresh_generation: int | None = None):
+def _completed(records, progress: Progress | None):
+    """Report results received in schedule order, never tasks submitted to the pool."""
+    for count, record in enumerate(records, 1):
+        if record.get("outcome") == "timeout":
+            raise ValueError("timed out during Shmir V2 benchmark")
+        if progress is not None:
+            progress(count)
+        yield record
+
+
+def benchmark(checkpoint: Path, workers: int, fresh_generation: int | None = None,
+              *, progress: Progress | None = None):
     """Play full search against two copies of the original, non-neural Shmir V2 on fixed and optional fresh deals."""
     model_hash(json.loads(checkpoint.read_text(encoding="utf-8")))
     seeds = list(range(FIXED_SEED, FIXED_SEED + FIXED_BLOCKS))
@@ -113,7 +129,7 @@ def benchmark(checkpoint: Path, workers: int, fresh_generation: int | None = Non
         for seed in seeds for seat in range(3)
     ]
     with get_context("spawn").Pool(workers, _setup_worker, (checkpoint.resolve(),)) as pool:
-        rows = pool.map(_play, matches, chunksize=1)
+        rows = list(_completed(pool.imap(_play, matches, chunksize=1), progress))
     fresh = None if fresh_generation is None else _counts(rows, first, FRESH_BLOCKS)
     return fixed_counts(rows), fresh
 
@@ -149,7 +165,6 @@ def validate(history: dict, checkpoint: dict) -> None:
         raise ValueError("an initial generation is required")
     founder = json.loads(shmir_neural.MODEL_PATH.read_text(encoding="utf-8"))
     previous = model_hash(founder)
-    per_generation = BLOCKS * (1 + 2 * PAIRS) * sum(len(set(u)) for u in shmir_evolve.LAYOUTS)
     seen_guard = False
     for i, row in enumerate(rows):
         guarded = row.get("screen", 1)
@@ -165,7 +180,7 @@ def validate(history: dict, checkpoint: dict) -> None:
             type(row["generation"]) is not int or row["generation"] != i
             or type(row["selected"]) is not int or not 0 <= row["selected"] <= 2 * PAIRS
             or (i == 0 and row["selected"] != 0)
-            or row["trainingMatches"] != (per_generation if i else 0)
+            or row["trainingMatches"] != (TRAINING_GAMES if i else 0)
             or not isinstance(row["model"], str) or len(row["model"]) != 64
             or any(c not in "0123456789abcdef" for c in row["model"])
             or (row["selected"] == 0 and row["model"] != previous)
@@ -176,7 +191,8 @@ def validate(history: dict, checkpoint: dict) -> None:
         raise ValueError("checkpoint does not match the current champion")
 
 
-def _evolve(parent: dict, generation: int, workers: int, output: Path) -> dict:
+def _evolve(parent: dict, generation: int, workers: int, output: Path,
+            *, progress: Progress | None = None) -> dict:
     seed = _seed(generation)
     champion = shmir_neural.parse_weights(parent)
     rng = random.Random(seed)
@@ -184,7 +200,10 @@ def _evolve(parent: dict, generation: int, workers: int, output: Path) -> dict:
     population = list(shmir_evolve.population(champion, PAIRS, SIGMA, rng))
     rivals = {"founder": founder, "incumbent": champion, "v2": None}
     with get_context("spawn").Pool(workers) as pool:
-        scores = shmir_evolve.evaluate(pool.imap, output, "training", population, rivals,
+        def collect(play, jobs):
+            return _completed(pool.imap(play, jobs), progress)
+
+        scores = shmir_evolve.evaluate(collect, output, "training", population, rivals,
                                        seed, BLOCKS, SAMPLES, False, floor_guard=True)
     # Genome zero is always the parent. Stable max keeps it on a tie.
     selected = max(range(len(population)), key=lambda i: scores[i]["fitness"])
@@ -241,7 +260,8 @@ def _archive(data: Path, history: dict, candidate: dict, training: Path) -> Path
     return record(data, history, candidate, games)
 
 
-def advance(data: Path, workers: int, runner: str = "local") -> dict:
+def advance(data: Path, workers: int, runner: str = "local",
+            *, progress: Progress | None = None) -> dict:
     """Collect comparable compute timings and stage all outputs before publication."""
     if runner not in {"local", "mac", "github"} or type(workers) is not int or workers < 1:
         raise ValueError("invalid runner or worker count")
@@ -257,11 +277,12 @@ def advance(data: Path, workers: int, runner: str = "local") -> dict:
     with TemporaryDirectory(dir=data) as staging:
         temp = Path(staging)
         start = monotonic()
-        candidate = _evolve(checkpoint, generation, workers, temp)
+        candidate = _evolve(checkpoint, generation, workers, temp, progress=progress)
         trained = monotonic()
         details = candidate["evolution"]
         shmir_evolve._save(temp / "checkpoint.json", candidate)
-        fixed, fresh = benchmark(temp / "checkpoint.json", workers, generation)
+        testing = None if progress is None else lambda count: progress(TRAINING_GAMES + count)
+        fixed, fresh = benchmark(temp / "checkpoint.json", workers, generation, progress=testing)
         tested = monotonic()
         _check_counts(fresh, FRESH_BLOCKS)
         now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")

@@ -74,7 +74,7 @@ class TrackerTests(unittest.TestCase):
 
         with patch.object(track, "get_context") as context:
             pool = context.return_value.Pool
-            pool.return_value.__enter__.return_value.map.side_effect = (
+            pool.return_value.__enter__.return_value.imap.side_effect = (
                 lambda *a, **kw: list(play_all(*a, **kw))
             )
             generations = []
@@ -84,12 +84,41 @@ class TrackerTests(unittest.TestCase):
                 pool.assert_called_with(2, track._setup_worker, (self.checkpoint.resolve(),))
                 self.assertEqual(fixed, dict(matches=48, draws=16, wins=16))
                 self.assertEqual(fresh, dict(matches=24, draws=8, wins=8))
-                matches = pool.return_value.__enter__.return_value.map.call_args.args[1]
+                matches = pool.return_value.__enter__.return_value.imap.call_args.args[1]
                 seeds = {m.seed for m in matches}
                 self.assertTrue(set(range(8700000, 8700016)) <= seeds)
                 self.assertTrue(seeds.isdisjoint(range(track._seed(gen), track._seed(gen) + 18)))
                 generations.append(seeds)
             self.assertEqual(generations[0] & generations[1], set(range(8700000, 8700016)))
+
+    @patch.object(track, "get_context")
+    def test_progress_counts_received_games_across_both_phases(self, context):
+        counts = []
+
+        def play(play, jobs, chunksize=1):
+            for job in jobs:
+                count = len(counts)
+                if play is track._play:
+                    self.assertGreaterEqual(count, 210)
+                    yield dict(event="match", opponent=job.opponent, seed=job.seed,
+                               candidate_team=job.candidate_team, outcome="loss")
+                else:
+                    game = job[0]
+                    yield dict(genome=game.genome, layout=game.layout, win=0, draw=0)
+                self.assertEqual(counts[-1], count + 1)
+
+        context.return_value.Pool.return_value.__enter__.return_value.imap.side_effect = play
+        row = track.advance(self.data, 8, runner="mac", progress=counts.append)
+        self.assertEqual(counts, list(range(1, 283)))
+        self.assertEqual(row["trainingMatches"], 210)
+        self.assertEqual(row["fixed"]["matches"] + row["fresh"]["matches"], 72)
+        self.assertEqual(row["selected"], 0)
+
+    def test_failed_games_do_not_advance_progress(self):
+        counts = []
+        with self.assertRaises(ValueError):
+            list(track._completed([dict(outcome="win"), dict(outcome="timeout")], counts.append))
+        self.assertEqual(counts, [1])
 
     def test_incomplete_panel_rejected_even_if_count_looks_right(self):
         rows = [dict(event="match", opponent="shmir", candidate_team=seat,

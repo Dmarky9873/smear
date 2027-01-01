@@ -80,6 +80,22 @@ test("bot play keeps table status and legal actions visible", async ({ page }) =
   });
 });
 
+test("bot turns ignore late progress from another seat", async ({ page }) => {
+  await page.route("**/game/bots/progress", (route) =>
+    route.fulfill({
+      json: { active: true, player_name: "West", detail: "Stale update" },
+    }),
+  );
+  await page.goto("/#play?mode=bots");
+  await page.getByRole("button", { name: "New game", exact: true }).last().click();
+  const progress = page.waitForResponse("**/game/bots/progress");
+  await page.getByRole("button", { name: "Pass", exact: true }).click();
+  await progress;
+  await expect(page.locator(".game-table-hud__status")).toContainText("Bid: North");
+  await expect(page.getByText("North is thinking")).toBeVisible();
+  await expect(page.getByText("Stale update")).toHaveCount(0);
+});
+
 test("host lobby exposes copy feedback and start readiness", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/#play");

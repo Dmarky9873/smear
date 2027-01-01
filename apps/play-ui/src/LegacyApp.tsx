@@ -184,7 +184,6 @@ function PlayBotsPage({ onNavigateHome }: PageNavigationProps) {
     awaitingNextTrick,
     bidActions,
     botProgress,
-    botThinkingName,
     canPassAuction,
     currentTurnName,
     error,
@@ -218,6 +217,13 @@ function PlayBotsPage({ onNavigateHome }: PageNavigationProps) {
     sessionId,
   });
 
+  // A WebSocket update can move the turn ahead of the previous bot's HTTP response.
+  // Keep the seat, heading and thinking message on the same game snapshot.
+  const botThinkingName =
+    (state?.phase === "auction" || state?.phase === "play") &&
+    turnPlayer?.bot_id && isLoading && !awaitingNextTrick && !revealedTrick
+      ? turnPlayer.name
+      : null;
   const isHumanTurn = Boolean(turnPlayer && !turnPlayer.bot_id);
   const orderedTurnCards = turnPlayer
     ? sortCardsHighToLow(turnPlayer.cards)
@@ -251,7 +257,7 @@ function PlayBotsPage({ onNavigateHome }: PageNavigationProps) {
         viewerName: state.round.players[0]?.name ?? "You",
         status: awaitingNextTrick
           ? "Next trick ready"
-          : (botThinkingName ?? getRoundBanner(state.phase, currentTurnName)),
+          : getRoundBanner(state.phase, currentTurnName),
         bidAmounts: bidActions.map((action) => action.amount),
         canPass: canPassAuction,
         playableCardCodes: playActions.map((action) => action.card_code),
@@ -267,7 +273,10 @@ function PlayBotsPage({ onNavigateHome }: PageNavigationProps) {
             : "Wait for a human turn.",
         canAdvanceTrick: awaitingNextTrick,
         revealedTrick,
-        botProgress,
+        botProgress:
+          botThinkingName && botProgress?.player_name === botThinkingName
+            ? botProgress
+            : null,
         botThinkingName,
         isBusy: isLoading,
       })

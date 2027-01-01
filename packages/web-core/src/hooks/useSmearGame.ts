@@ -233,13 +233,14 @@ export function useSmearGame({
   async function syncStateSnapshot(nextState?: GameState): Promise<GameState> {
     const resolvedState = nextState ?? (await api.fetchGameState());
 
-    const [nextLegalActions, nextScore] = await Promise.all([
-      api.fetchLegalActions(),
-      api.fetchOptionalScore(),
-    ]);
+    const complete =
+      resolvedState.phase === "round_complete" ||
+      resolvedState.phase === "match_complete";
+    const actions = complete ? [] : (await api.fetchLegalActions()).actions;
+    const nextScore = complete ? await api.fetchOptionalScore() : null;
 
     setState(resolvedState);
-    setLegalActions(nextLegalActions.actions);
+    setLegalActions(actions);
     setScore(nextScore);
     return resolvedState;
   }

@@ -1,9 +1,9 @@
 {
-  "runner": "github",
-  "since": "2027-01-01T19:53:09Z",
-  "lease_id": "c34c1390f6747100ccdb9d23",
+  "runner": "mac",
+  "since": "2027-01-01T19:59:36Z",
+  "lease_id": "0261b7fb357cd336c2f41845",
   "workers": 4,
-  "active": false,
-  "generation": 8,
-  "expires": "2027-01-01T19:55:53Z"
+  "active": true,
+  "generation": 9,
+  "expires": "2027-01-01T20:34:37Z"
 }

@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 import importlib.util
 import inspect
+import os
 from pathlib import Path
 import textwrap
 from typing import Callable
@@ -43,6 +44,7 @@ try:
     from .optimal_bot import OptimalBotPlayer
     from .random_bot import RandomPlayer
     from .shmir_bot import ShmirPlayer
+    from .shmir_v3 import ShmirV3Player
     from .stupid_bot import StupidBot
 except ImportError:
     from constants import HAND_SIZE
@@ -78,6 +80,7 @@ except ImportError:
     from bots.optimal_bot import OptimalBotPlayer
     from bots.random_bot import RandomPlayer
     from bots.shmir_bot import ShmirPlayer
+    from bots.shmir_v3 import ShmirV3Player
     from bots.stupid_bot import StupidBot
 
 
@@ -296,6 +299,12 @@ READY_BOTS: tuple[ReadyBotSpec, ...] = (
 )
 
 HIDDEN_BOTS: tuple[ReadyBotSpec, ...] = (
+    ReadyBotSpec(
+        id="shmir-v3",
+        label="Shmir V3",
+        description="Experimental neural hand inference, match outlook and partnership search.",
+        factory=lambda player_name: ShmirV3Player(player_name),
+    ),
     ReadyBotSpec(
         id="one-trick-minmax",
         label="L-1 Minmax",
@@ -619,6 +628,9 @@ def build_ready_bot(bot_id: str, player_name: str) -> BotPlayer:
 
 
 def list_ready_bot_metadata() -> list[dict[str, str]]:
+    presets = READY_BOTS
+    if os.getenv("SMEAR_EXPERIMENTAL_SHMIR") == "1":
+        presets = (*presets, get_ready_bot_spec("shmir-v3"))
     return [
         {
             "id": bot.id,
@@ -626,5 +638,5 @@ def list_ready_bot_metadata() -> list[dict[str, str]]:
             "description": bot.description,
             "information_class": bot.information_class,
         }
-        for bot in READY_BOTS
+        for bot in presets
     ]

@@ -11,7 +11,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 RUNTIME_MODEL_FILES = {
     f"backend/bots/models/neural_3p_v{version}.json"
     for version in range(1, 6)
-}
+} | {"backend/bots/models/shmir_v3.json", "backend/bots/models/shmir_bids.json"}
 
 
 def test_only_runtime_neural_models_are_tracked() -> None:
@@ -44,6 +44,8 @@ def test_production_ignores_training_model_artifacts(ignore_file: str) -> None:
     assert "backend/bots/models/**" in patterns
     assert "!backend/bots/models/" in patterns
     assert "!backend/bots/models/neural_3p_v*.json" in patterns
+    assert "!backend/bots/models/shmir_bids.json" in patterns
+    assert "!backend/bots/models/shmir_v3.json" in patterns
 
 
 def test_railway_backend_config_does_not_reinstall_requirements_as_build_step() -> None:

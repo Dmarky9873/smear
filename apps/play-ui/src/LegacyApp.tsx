@@ -28,7 +28,7 @@ import { TableSetupPreview } from "./components/setup";
 
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL ?? "http://127.0.0.1:8000";
-const DEFAULT_BOT_ID = "shmir";
+const DEFAULT_BOT_ID = import.meta.env.VITE_EXPERIMENTAL_SHMIR === "1" ? "shmir-v3" : "shmir";
 const DEFAULT_TEAMS_INPUT = "You, North\nEast, West";
 const DEFAULT_TEAM_SELECTIONS = [
   [0, 1],

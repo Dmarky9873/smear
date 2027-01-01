@@ -1,0 +1,78 @@
+"""Reproducible neuroevolution, including a completely untrained start."""
+
+from contextlib import redirect_stderr
+from io import StringIO
+from pathlib import Path
+import random
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from backend.bots.shmir_neural import FORMAT, MODEL_PATH, parse_weights
+from backend.shmir_evolve import Game, _play, _summary, initial, main, population, schedule
+from backend.train_shmir_bidnet import main as train_bids
+
+
+class EvolutionTests(unittest.TestCase):
+    def test_every_network_gets_identical_rotations_and_opponents(self):
+        rows = list(schedule(809200, 6, ("founder", "incumbent", "v2"), 5))
+        self.assertEqual(len(rows), 210)
+        tables = [
+            [(g.seed, g.layout, g.seat, g.rival) for g in rows if g.genome == i]
+            for i in range(5)
+        ]
+        self.assertTrue(all(t == tables[0] for t in tables))
+        self.assertEqual(len(set(tables[0])), 42)
+        for layout in range(3):
+            self.assertEqual({r.rival for r in rows if r.layout == layout},
+                             {"founder", "incumbent", "v2"})
+
+    def test_mutations_change_network_weights_without_breaking_monotonicity(self):
+        weights = initial(random.Random(1), MODEL_PATH)
+        models = list(population(weights, 2, 0.2, random.Random(47)))
+        self.assertEqual(models[0], weights)
+        self.assertEqual(len(set(models)), 5)
+        self.assertEqual(models, list(population(weights, 2, 0.2, random.Random(47))))
+        for network in models:
+            self.assertEqual(parse_weights({"format": FORMAT, "network": network}), network)
+
+    def test_scratch_mode_needs_no_trained_weights_and_preserves_deal_rng(self):
+        before = random.getstate()
+        with patch("pathlib.Path.read_text", side_effect=AssertionError("read a checkpoint")), \
+             patch("backend.bots.shmir_bidnet._networks", side_effect=AssertionError), \
+             patch("backend.bots.shmir_neural._weights", side_effect=AssertionError):
+            network = initial(random.Random(2), None)
+            other = initial(random.Random(3), None)
+            job = (Game(127807, 0, 1, "founder", 0), network, other, 2, True)
+            result = _play(job)
+            self.assertEqual(result, _play(job))
+            self.assertGreaterEqual(result["rounds"], 1)
+        self.assertEqual(before, random.getstate())
+
+    def test_fitness_weights_each_layout_equally_and_counts_draws(self):
+        rows = [dict(genome=0, layout=x, win=int(x == 1), draw=int(x == 2))
+                for x in (0, 0, 0, 1, 1, 2, 2)]
+        summary = _summary(rows, 0)
+        self.assertEqual(summary["wins"], 2)
+        self.assertEqual(summary["draws"], 2)
+        self.assertAlmostEqual(summary["fitness"], 1 / 3)
+
+    def test_no_overwrites_or_deal_overlap(self):
+        with TemporaryDirectory() as td, redirect_stderr(StringIO()):
+            out = Path(td) / "candidate"
+            data = Path(td) / "existing.json"
+            data.write_text("preserve")
+            for args in [
+                ["--out", td],
+                ["--out", str(out), "--seed", "5", "--evaluation-seed", "6"],
+                ["--out", str(out), "--seed", "-3"],
+                ["--out", str(out), "--sigma", "nan"],
+            ]:
+                with self.assertRaises(SystemExit):
+                    main(args)
+            with self.assertRaises(SystemExit):
+                train_bids([str(data), "--output", str(data)])
+            with self.assertRaises(SystemExit):
+                train_bids([str(data), "--output", str(out), "--report", str(out)])
+            self.assertFalse(out.exists())
+            self.assertEqual(data.read_text(), "preserve")

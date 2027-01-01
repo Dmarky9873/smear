@@ -190,6 +190,11 @@ def dump_match_controller(controller: MatchController) -> dict:
         "teams": [list(team) for team in session.teams],
         "dealer_index": session.dealer_index,
         "player_bot_ids": session.player_bot_ids,
+        "bot_memory": {
+            name: bot.snapshot_memory()
+            for name, bot in session.bots.items()
+            if hasattr(bot, "snapshot_memory")
+        },
         "match_scores": session.match_scores,
         "target_score": session.target_score,
         "round_number": session.round_number,
@@ -339,6 +344,10 @@ def restore_match_controller(snapshot: dict) -> MatchController:
     session.bots = MatchController._build_ready_bot_controllers(
         session.player_bot_ids,
     )
+    for name, data in snapshot.get("bot_memory", {}).items():
+        restore = getattr(session.bots.get(name), "restore_memory", None)
+        if restore is not None:
+            restore(data)
     controller = MatchController(session)
     controller._sync_all_bot_hands()
 

@@ -204,6 +204,8 @@ class _Position:
         amount: int,
         estimates: dict[int, _Estimate],
         forecasts: shmir_auction.Forecasts,
+        reads=None,
+        sample_index: int = 0,
     ) -> tuple[int, int, bool]:
         """Predict jumps and blocking bids, including the forced last bid.
 
@@ -236,6 +238,13 @@ class _Position:
                     last=seat == self.later[-1],
                 )
             )
+            if reads is not None and high and len(forecasts[seat]) > 1:
+                # Use the same draw for every offer in this sampled deal,
+                # with a different low-discrepancy sequence for each seat.
+                step = (0.61803398875, 0.41421356237, 0.73205080757)[seat]
+                reply = reads[seat].adjust_bid(
+                    reply, high, estimates[seat].strength, ((sample_index + 0.5) * step) % 1
+                )
             if reply:
                 bidder, high, committed = seat, reply, opening
         return bidder, high, committed

@@ -214,6 +214,8 @@ __marimo__/
 backend/bots/models/**
 !backend/bots/models/
 !backend/bots/models/neural_3p_v*.json
+!backend/bots/models/shmir_v3.json
+!backend/bots/models/shmir_bids.json
 
 node_modules/
 frontend/node_modules/

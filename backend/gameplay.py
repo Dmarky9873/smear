@@ -257,6 +257,11 @@ class MatchController:
         game = Game(num_players, normalized_names, normalized_teams)
         resolved_bots = cls._build_ready_bot_controllers(normalized_player_bot_ids)
         resolved_bots.update(normalized_bots)
+        # Explicit controllers may be reused by simulators across matches.
+        for bot in normalized_bots.values():
+            reset = getattr(bot, "reset_match_memory", None)
+            if reset is not None:
+                reset()
         session = GameSession(
             game=game,
             player_names=normalized_names,
@@ -529,6 +534,12 @@ class MatchController:
         round_score = self._apply_bid_penalty(
             score_round_details(self.session.game.round_state),
         )
+        # Record only completed public actions, with scores as they stood
+        # during bidding. The round guard above also covers repeated reads.
+        for name, bot in self.session.bots.items():
+            observe = getattr(bot, "observe_completed_round", None)
+            if observe is not None:
+                observe(self._build_bot_observation(name))
         self._apply_match_score_updates(round_score)
         self.session.last_round_score = round_score
         self.session.last_scored_round_number = self.session.round_number
@@ -552,6 +563,13 @@ class MatchController:
         ]
 
     def reset_round(self, auto_run_bots: bool = False) -> GameSession:
+        # A debug redeal reuses the round number. Discard reads from the
+        # abandoned timeline so the replacement deal can be recorded once.
+        if self.session.last_scored_round_number == self.session.round_number:
+            for bot in self.session.bots.values():
+                reset = getattr(bot, "reset_match_memory", None)
+                if reset is not None:
+                    reset()
         self.session.game.reset_round()
         self.session.last_round_score = None
         self.session.last_scored_round_number = None

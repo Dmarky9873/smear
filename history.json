@@ -111,7 +111,28 @@
         "matches": 24
       },
       "model": "bef617396e61078d3744341d1a97806c9084ecd8a24d0187a7ff5a8c06b9fa3e"
+    },
+    {
+      "generation": 8,
+      "date": "2027-01-01T19:55:53Z",
+      "selected": 3,
+      "trainingMatches": 210,
+      "fixed": {
+        "wins": 20,
+        "draws": 0,
+        "matches": 48
+      },
+      "fresh": {
+        "wins": 9,
+        "draws": 0,
+        "matches": 24
+      },
+      "model": "8128bb1ecd45a45c262ad84063495480487f78a011139e6db8570c9952b7536c",
+      "runner": "github",
+      "workers": 4,
+      "trainingSeconds": 44.848,
+      "testSeconds": 117.88
     }
   ],
-  "updated": "2027-01-01T19:52:01Z"
+  "updated": "2027-01-01T19:55:53Z"
 }
